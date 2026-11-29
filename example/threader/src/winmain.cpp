@@ -1088,13 +1088,26 @@ i32 deckard_main([[maybe_unused]] utf8::view commandline)
 	u64        lines = 0;
 	ScopeTimer timer("File writing");
 	timer.start();
-	for (auto& out : file::writer({.filename = "newfile7.txt"_path, .limit = 16_GiB}))
+	for (auto&& result : file::writer({.filename = "newfile7.txt"_path, .limit = 16_GiB}))
 	{
-		out.write("Line {}\n", ++lines);
+		if (not result)
+		{
+			log::eprintln("{}", result.error());
+			break;
+		}
+		auto& out = result->get();
+		if (auto written = out.write("Line {}\n", ++lines); not written)
+		{
+			log::eprintln("{}", written.error());
+			if (auto closed = out.close(); not closed)
+				log::eprintln("{}", closed.error());
+			break;
+		}
 
 		if (lines >= 1'000'000'000)
 		{
-			out.stop();
+			if (auto closed = out.close(); not closed)
+				log::eprintln("{}", closed.error());
 			break;
 		}
 	}

@@ -1,10 +1,12 @@
-
 #include <windows.h>
 #include <Commctrl.h>
 #include <intrin.h>
 #include <time.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <winver.h>
+#include <wrl/client.h>
+#include "GameInput.h"
 
 #include <cstddef>
 #include <version>
@@ -38,7 +40,9 @@ using namespace std::chrono_literals;
 
 using namespace deckard::vec;
 
-void destroy() noexcept { dbg::println("destroy() called"); }
+void destroy() noexcept { log::println("destroy() called"); }
+
+
 
 /*
 class Entity {
@@ -162,7 +166,7 @@ struct entity
 	f32                    timer{0.0f};
 	f32                    pause_time{0.5f};
 	f32                    speed{1.0f};
-	rgb                    color{0, 255, 255};
+	rgb<u8>                color{0, 255, 255};
 };
 
 constexpr f32 move_duration = 1.0f;
@@ -413,11 +417,11 @@ void render_grid(deckard::app::render* r, const grid_layout& l, f32 mx, f32 my) 
 			if (hovered == c)
 			{
 				constexpr f32 pad       = 4.0f;
-				const auto    highlight = blocked ? std::array<u8, 3>{255, 64, 64} : std::array<u8, 3>{255, 0, 255};
+				const rgb<u8> highlight = blocked ? rgb<u8>{255, 64, 64} : rgb<u8>{255, 0, 255};
 				r->draw_sprite(px - pad, py - pad, {bs + pad * 2.0f, bs + pad * 2.0f}, highlight);
 			}
 
-			r->draw_sprite(px, py, {bs, bs}, blocked ? std::array<u8, 3>{60, 60, 60} : std::array<u8, 3>{255, 255, 0});
+			r->draw_sprite(px, py, {bs, bs}, blocked ? rgb<u8>{60, 60, 60} : rgb<u8>{255, 255, 0});
 		}
 	}
 }
@@ -427,8 +431,8 @@ void render_entity(deckard::app::render* render, const entity& e, const grid_lay
 	const vec2 pos = sample_route(e, std::lerp(e.prev_s, e.s, alpha), layout).pos;
 
 	// 1px border: a larger sprite behind the body
-	constexpr f32               border = 1.0f;
-	constexpr std::array<u8, 3> border_color{0, 0, 0};
+	constexpr f32     border = 1.0f;
+	constexpr rgb<u8> border_color{0, 0, 0};
 
 	render->draw_sprite(pos.x - border, pos.y - border, {e.size.x + border * 2.0f, e.size.y + border * 2.0f}, border_color);
 
@@ -512,6 +516,38 @@ void render_world(deckard::app::render* r, const world& w, f32 mx, f32 my) noexc
 
 grid_layout  layout{};
 std::mt19937 rng{std::random_device{}()};
+Microsoft::WRL::ComPtr<GameInput::v4::IGameInput> game_input;
+
+using gameinput_initialize_fn = HRESULT(WINAPI*)(REFIID, LPVOID*);
+
+gameinput_initialize_fn gameinput_initialize = nullptr;
+
+bool load_gameinput()
+{
+	constexpr std::array dlls = {L"GameInputRedist.dll", L"GameInput.dll"};
+
+	for (const auto* dll : dlls)
+	{
+		// Keep the runtime loaded for the process lifetime: game_input releases its
+		// COM vtable during static destruction, after deckard_main has returned.
+		const auto module = LoadLibraryW(dll);
+		if (module == nullptr)
+			continue;
+
+		const auto initialize = reinterpret_cast<gameinput_initialize_fn>(
+		  static_cast<void*>(GetProcAddress(module, "GameInputInitialize")));
+		if (initialize == nullptr)
+		{
+			FreeLibrary(module);
+			continue;
+		}
+
+		gameinput_initialize = initialize;
+		return true;
+	}
+
+	return false;
+}
 
 
 f32 rotation_angle    = 0.0f;
@@ -527,7 +563,6 @@ void render(deckard::app::render* render, f32 delta) noexcept
 	const auto size = render->get_size();
 	const f32  mx   = static_cast<f32>(p.x);
 	const f32  my   = static_cast<f32>(p.y);
-
 
 	// advance(g_world, delta);
 	//  background
@@ -599,7 +634,7 @@ public:
 
 bool initialize() noexcept
 {
-	dbg::println("initialize() called");
+	log::println("initialize() called");
 	return true;
 }
 
@@ -608,14 +643,14 @@ bool initialize_textures() noexcept
 	auto uv_test = app::load_texture(fs::current_path() / "data" / "uv-test.png");
 	if (not uv_test)
 	{
-		dbg::println("Failed to load uv-test.png: {}", uv_test.error());
+		log::println("Failed to load uv-test.png: {}", uv_test.error());
 		return false;
 	}
 	uv_test_texture = *uv_test;
 	auto mouse      = app::load_texture(fs::current_path() / "data" / "mouse.png");
 	if (not mouse)
 	{
-		dbg::println("Failed to load mouse.png: {}", mouse.error());
+		log::println("Failed to load mouse.png: {}", mouse.error());
 		return false;
 	}
 	mouse_texture = *mouse;
@@ -637,7 +672,7 @@ bool initialize_mesh_demo() noexcept
 	auto cube = renderer.create_mesh(vulkan::create_cube(1.0f));
 	if (not cube)
 	{
-		dbg::println("Failed to create demo cube: {}", cube.error());
+		log::println("Failed to create demo cube: {}", cube.error());
 		return false;
 	}
 
@@ -909,78 +944,101 @@ void area_test(arena& a)
 i32 deckard_main([[maybe_unused]] utf8::view commandline)
 {
 #ifndef _DEBUG
-	// std::print("dbc {} ({}), ", window::build::version_string, window::build::calver);
-	// std::println("deckard {} ({})", deckard_build::build::version_string, deckard_build::build::calver);
-	// std::print("{}\n{}\n", big_text("DECKARD"), big_text(deckard_build::build::version_string));
+	// log::print("dbc {} ({}), ", window::build::version_string, window::build::calver);
+	// log::println("deckard {} ({})", deckard_build::build::version_string, deckard_build::build::calver);
+	// log::print("{}\n{}\n", big_text("DECKARD"), big_text(deckard_build::build::version_string));
 #endif
 	// ########################################################################
+
+	if (not load_gameinput())
+	{
+		log::println("GameInput runtime not available; gamepad input disabled");
+	}
+	else
+	{
+		void* game_input_object{nullptr};
+		const auto game_input_result = gameinput_initialize(GameInput::v4::IID_IGameInput, &game_input_object);
+
+		if (auto ver = app::gameinput_version(); ver.has_value())
+		{
+			const auto [major, minor, patch, build] = *ver;
+			log::println("GameInput version: {}.{}.{}.{}", major, minor, patch, build);
+		}
+		else
+		{
+			log::println("Failed to get GameInput v4 version: {}", ver.error());
+		}
+
+		if (FAILED(game_input_result))
+		{
+			log::println("Failed to initialize GameInput v4: {:X}", game_input_result);
+		}
+		else
+		{
+			game_input.Attach(static_cast<GameInput::v4::IGameInput*>(game_input_object));
+		}
+	}
+
+
+
+
+
+	// ########################################################################
+
 
 	const std::vector<std::vector<u32>> matrix{
 	  {1, 2, 3},
 	  {4, 5},
 	};
 
-	const std::vector<std::vector<u32>> expectedmatrix{
-	  {1, 4},
-	  {2, 5},
-	  {3, 0},
-	};
-
-	for (const auto& row : matrix)
-	{
-		for (const auto& elem : row)
-			dbg::print("{} ", elem);
-		dbg::print("\n");
-	}
-
-	auto rot = string::rotate_cw(matrix, 0);
-	for (const auto& row : rot)
-	{
-		for (const auto& elem : row)
-			dbg::print("{} ", elem);
-		dbg::print("\n");
-	}
+	graph::binary::tree<std::pair<int, char>> t{};
+	graph::binary::tree<std::pair<int, char>> t2{};
 
 
-	auto transposed = string::transpose(matrix, 0);
-	assert::check(transposed == expectedmatrix, "Transpose result differs");
+	t.insert({10, 'A'});
+	t.insert({15, 'D'});
+	t.insert({12, 'F'});
+	t.insert({5, 'B'});
+	t.insert({3, 'C'});
+	t.insert({20, 'G'});
+	t.insert({4, 'E'});
+	// t.insert({18, 'H'});
 
-	auto rot_ccw = string::rotate_ccw(matrix, 0);
-	for (const auto& row : rot_ccw)
-	{
-		for (const auto& elem : row)
-			dbg::print("{} ", elem);
-		dbg::print("\n");
-	}
+//	dbg::win.open(1024, 768, "Deckard - Debug Window");
+//	dbg::win.framebuffer(1024, 1024);
+//	dbg::win.clear(dbg::rgb(20, 20, 30));
+//
+//	// xor texture
+//	for (auto y : std::views::iota(0, 1024))
+//		for (auto x : std::views::iota(0, 1024))
+//			dbg::win.pixel({x, y}, (x ^ y) & 0xFF);
+//
+//	grid<char> ges{100, 100};
+//	for (auto y : std::views::iota(0, ges.height()))
+//		for (auto x : std::views::iota(0, ges.width()))
+//			ges.set(x, y, '#');
+//
+//
+//	ges.for_each(
+//	  [](ivec2 pos, const char& c)
+//	  {
+//		  dbg::win.print(pos * 10, 0xFFFF'FFFF, "{}", c);
+//		  return true;
+//	  });
+//
+//
+//	dbg::win.print({100, 100}, 0xFFFF'FFFF, "Hello Debug Window!");
+//
+//	dbg::win.keep_open();
+//
+	// ########################################################################
 
-	const std::array<std::array<u32, 2>, 3> array_matrix{{{1, 2}, {3, 4}, {5, 6}}};
-	const std::vector<std::vector<u32>> array_expected{{1, 3, 5}, {2, 4, 6}};
-	assert::check(string::transpose(array_matrix) == array_expected, "Array transpose differs");
+	log::println("hello");
 
-	for (const auto& row : transposed)
-	{
-		for (const auto& elem : row)
-			dbg::print("{} ", elem);
-		dbg::print("\n");
-	}
-
-	std::vector<std::vector<std::string>> str_matrix{
-	  {"a", "b", "c"},
-	  {"d", "e", "f"},
-	  {"g", "i"},
-	};
-
-	auto str_transposed = string::transpose(str_matrix, "");
-	for (const auto& row : str_transposed)
-	{
-		for (const auto& elem : row)
-			dbg::print("'{}' ", elem);
-		dbg::print("\n");
-	}
-
-
-	int x = 0;
-
+	for (const auto &i : range(0,256))
+		log::println("value at {:04} equal {:04}", i, i);
+	log::flush();
+	_;
 
 	// ########################################################################
 
@@ -998,19 +1056,19 @@ i32 deckard_main([[maybe_unused]] utf8::view commandline)
 	ivec3 world_size{cell_count.x * cell_size.x, cell_count.y * cell_size.y, cell_count.z * cell_size.z};
 
 
-	dbg::println("Target size: {} x {} x {}", target_size.x, target_size.y, target_size.z);
-	dbg::println("Cell size: {} x {} x {}", cell_size.x, cell_size.y, cell_size.z);
-	dbg::println("Total cells count : {} x {} x {} = {}", cell_count.x, cell_count.y, cell_count.z, product(cell_count));
-	dbg::println("World size: {} x {} x {}", world_size.x, world_size.y, world_size.z);
+	log::println("Target size: {} x {} x {}", target_size.x, target_size.y, target_size.z);
+	log::println("Cell size: {} x {} x {}", cell_size.x, cell_size.y, cell_size.z);
+	log::println("Total cells count : {} x {} x {} = {}", cell_count.x, cell_count.y, cell_count.z, product(cell_count));
+	log::println("World size: {} x {} x {}", world_size.x, world_size.y, world_size.z);
 
-	dbg::println("World size: {}", pretty_bytes(product(cell_count) * sizeof(u32) * 8));
+	log::println("World size: {}", pretty_bytes(product(cell_count) * sizeof(u32) * 8));
 
 	vec3 world_min{-world_size.x * 0.5f, -world_size.y * 0.5f, -world_size.z * 0.5f};
 	vec3 world_max{world_size.x * 0.5f, world_size.y * 0.5f, world_size.z * 0.5f};
 
-	dbg::println("World min: {} x {} x {}", world_min.x, world_min.y, world_min.z);
-	dbg::println("World max: {} x {} x {}", world_max.x, world_max.y, world_max.z);
-	dbg::println();
+	log::println("World min: {} x {} x {}", world_min.x, world_min.y, world_min.z);
+	log::println("World max: {} x {} x {}", world_max.x, world_max.y, world_max.z);
+	log::println();
 
 	// ########################################################################
 
@@ -1034,6 +1092,7 @@ i32 deckard_main([[maybe_unused]] utf8::view commandline)
 	}
 
 
+
 	// #########################################################################
 
 	app::on_initialize(initialize);
@@ -1048,14 +1107,18 @@ i32 deckard_main([[maybe_unused]] utf8::view commandline)
 	  .vsync         = true,
 	  .allow_win_key = true,
 	  .monitor       = 0,
-	  .title         = "Deckard - Vulkan - Window  1",
+	  .title         = app::active_api == app::graphics_api::d3d11 ? "Deckard - D3D11 - Window  1" : "Deckard - Vulkan - Window  1",
 	};
-	options.load_and_save();
+	if (auto result = options.load_and_save(); not result)
+	{
+		log::println("Failed to load/save settings: {}", result.error());
+		return -1;
+	}
 
 
 	if (auto result = app::open(options); not result)
 	{
-		dbg::println("Failed to open app: {}", result.error());
+		log::println("Failed to open app: {}", result.error());
 		return -1;
 	}
 	if (not initialize_textures())
@@ -1101,13 +1164,31 @@ i32 deckard_main([[maybe_unused]] utf8::view commandline)
 		  //
 		  while (timer.tick(TestCounter::ui))
 		  {
-			  app::title(std::format(
+			  auto title = std::format(
 				"Delta: {:<3.5f} - FPS: {:<8.2f} - Client: {} - Tick: {:<8.2f}",
 				app::delta_time(),
 				app::fps(),
 				app::size(),
 
-				timer.alpha(TestCounter::ui)));
+				timer.alpha(TestCounter::ui));
+
+			  Microsoft::WRL::ComPtr<GameInput::v4::IGameInputReading> reading;
+			  if (game_input.Get() != nullptr and SUCCEEDED(game_input->GetCurrentReading(
+					GameInput::v4::GameInputKindGamepad, nullptr, reading.GetAddressOf())) and reading.Get() != nullptr)
+			  {
+				  GameInput::v4::GameInputGamepadState state{};
+				  if (reading->GetGamepadState(&state))
+					title += std::format(
+					  " - Gamepad LS ({:.2f}, {:.2f}) RS ({:.2f}, {:.2f}) LT {:.2f} RT {:.2f}",
+					  state.leftThumbstickX,
+					  state.leftThumbstickY,
+					  state.rightThumbstickX,
+					  state.rightThumbstickY,
+					  state.leftTrigger,
+					  state.rightTrigger);
+			  }
+
+			  app::title(title);
 		  }
 	  });
 

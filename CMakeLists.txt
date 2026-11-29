@@ -359,6 +359,9 @@ set(DECKARD_MODULES
 		$<$<PLATFORM_ID:Windows>:platform/win32.ixx>
 		# $<$<PLATFORM_ID:Windows>:platform/DTE.ixx>
 
+		# d3d11
+		app/d3d11/d3d11.cppm
+		app/d3d11/shaders.cppm
   )
 
   set(DECKARD_MODULES_IMPL
@@ -401,6 +404,14 @@ target_sources(deckard
 
 target_include_directories(deckard PUBLIC ${CMAKE_CURRENT_LIST_DIR}/external/)
 
+set(DECKARD_GRAPHICS_API "d3d11" CACHE STRING "Graphics backend used by the app: d3d11 or vulkan")
+set_property(CACHE DECKARD_GRAPHICS_API PROPERTY STRINGS d3d11 vulkan)
+if(DECKARD_GRAPHICS_API STREQUAL "d3d11")
+	target_compile_definitions(deckard PRIVATE DECKARD_GRAPHICS_D3D11)
+elseif(NOT DECKARD_GRAPHICS_API STREQUAL "vulkan")
+	message(FATAL_ERROR "DECKARD_GRAPHICS_API must be d3d11 or vulkan, got '${DECKARD_GRAPHICS_API}'")
+endif()
+
 
 
 set(THIRD_PARTY_LIBS
@@ -413,7 +424,9 @@ set(THIRD_PARTY_LIBS
 	shcore.lib
 	msimg32.lib # for GradientFill
 	Version.lib
-	${CMAKE_CURRENT_LIST_DIR}/lib/gameinput.lib
+	d3d11.lib
+	d3dcompiler.lib
+	dxgi.lib
 	#cpuid
    # libcpmtd.lib
    # libcmtd.lib
@@ -457,20 +470,27 @@ target_compile_options(deckard PRIVATE
 if(DECKARD_COPY_SHADERS)
 
 	set(SHADER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/app/vulkan/shaders")
+	set(D3D11_SHADER_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/app/d3d11/shaders")
 	set(SHADER_DST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bin/shaders")
-	
+	set(D3D11_SHADER_DST_DIR "${SHADER_DST_DIR}/d3d11")
+
 	file(GLOB SHADER_FILES CONFIGURE_DEPENDS
-	    "${SHADER_SRC_DIR}/*.vert"
-	    "${SHADER_SRC_DIR}/*.frag"
+		"${SHADER_SRC_DIR}/*.vert"
+		"${SHADER_SRC_DIR}/*.frag"
 		"${SHADER_SRC_DIR}/*.glsl"
 	)
-	
+
+	file(GLOB D3D11_SHADER_FILES CONFIGURE_DEPENDS
+		"${D3D11_SHADER_SRC_DIR}/*.hlsl"
+	)
+
 	add_custom_target(copy_shaders ALL
-	    COMMAND ${CMAKE_COMMAND} -E make_directory "${SHADER_DST_DIR}"
-	    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SHADER_FILES} "${SHADER_DST_DIR}"
-	    DEPENDS ${SHADER_FILES}
-	    COMMENT "Copying shaders to ${SHADER_DST_DIR}"
-	    VERBATIM)
+		COMMAND ${CMAKE_COMMAND} -E make_directory "${SHADER_DST_DIR}" "${D3D11_SHADER_DST_DIR}"
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${SHADER_FILES} "${SHADER_DST_DIR}"
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different ${D3D11_SHADER_FILES} "${D3D11_SHADER_DST_DIR}"
+		DEPENDS ${SHADER_FILES} ${D3D11_SHADER_FILES}
+		COMMENT "Copying shaders to ${SHADER_DST_DIR}"
+		VERBATIM)
 	add_dependencies(deckard copy_shaders)
 endif()
 

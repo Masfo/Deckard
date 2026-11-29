@@ -3,13 +3,11 @@
 ################################################################################
 bin
 out
-lib
 .vs
 build
 *.zip
 *.pdb
 *.idb
-*.lib
 *.exp
 *.pem
 *.cmd
@@ -23,3 +21,4 @@ log.*.txt
 /build
 /scratch
 *.obj
+/lib

@@ -1125,8 +1125,13 @@ i32 deckard_main([[maybe_unused]] utf8::view commandline)
 	(void)file::write({.filename = "archive_test.dat", .buffer = rnd_data, .offset = sizeof(archive_magic)});
 
 	auto fview = file::map("archive_test.dat");
+	if (not fview)
+	{
+		log::eprintln("{}", fview.error());
+		return -1;
+	}
 
-	auto fview_sub = fview.subspan(0, 64);
+	auto fview_sub = fview->subspan(0, 64);
 
 
 	_ = 0;
@@ -1204,17 +1209,22 @@ i32 deckard_main([[maybe_unused]] utf8::view commandline)
 	(void)file::read({.filename = "bin128.dat", .buffer = buf64, .size = buf64.size(), .offset = 64});
 
 	auto vi = file::map("bin128.dat", 16);
+	if (not vi)
+	{
+		log::eprintln("{}", vi.error());
+		return -1;
+	}
 
-	for (const auto& [i, c] : vi.data() | std::views::enumerate)
+	for (const auto& [i, c] : vi->data() | std::views::enumerate)
 	{
 		log::print("{:02X} ", c);
 		if ((i + 1) % 16 == 0)
 			log::println();
 	}
 
-	auto dvi = vi.data();
+	auto dvi = vi->data();
 
-	vi.close();
+	vi->close();
 
 	config cfg2(fs::path{"config2.txt"});
 

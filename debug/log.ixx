@@ -121,6 +121,7 @@ namespace deckard::log
 
 		void write(std::string_view text); // log-impl.cppm
 
+
 		void ewrite(std::string_view text) { write(text); }
 
 
@@ -178,6 +179,7 @@ namespace deckard::log
 
 		void flush()
 		{
+			console.flush();
 			file.flush();
 		}
 	};
