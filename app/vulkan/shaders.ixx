@@ -134,7 +134,13 @@ namespace deckard::vulkan
 
 			// skip non spirv
 			std::array<u8, 4> header{};
-			if (auto bytes_read = file::read_file_header(entry.path(), header); bytes_read and header != SPIRV_HEADER_MAGIC)
+			auto bytes_read = file::read_file_header(entry.path(), header);
+			if (not bytes_read)
+			{
+				log::eprintln("{}", bytes_read.error());
+				continue;
+			}
+			if (header != SPIRV_HEADER_MAGIC)
 			{
 				continue;
 			}

@@ -10,6 +10,7 @@ import deckard.config;
 import deckard.types;
 import deckard.timers;
 import deckard.vulkan;
+import deckard.d3d11;
 import deckard.image;
 
 // vulkan window api design:
@@ -33,12 +34,91 @@ namespace deckard::app
 	using namespace deckard::literals;
 	using namespace std::chrono_literals;
 
+	template<graphics_api Api>
+	struct backend;
+
+	template<>
+	struct backend<graphics_api::vulkan>
+	{
+		vulkan::context context;
+
+		// Render is a template parameter so only the active backend's renderer binding is instantiated.
+		template<typename Render>
+		[[nodiscard]] std::expected<void, std::string> initialize(HWND hwnd, extent<u16> size, bool vsync, Render& render)
+		{
+			context.set_debug_callback(
+			  [](const std::string_view severity, const std::string_view type, std::string_view message) noexcept
+			  { log::println("Vulkan [{}] [{}]: {}", severity, type, message); });
+			context.set_vsync(vsync);
+
+			if (auto result = context.initialize(hwnd); not result)
+				return std::unexpected(result.error());
+
+			render.initialize(context, size);
+			return {};
+		}
+
+		void deinitialize() { context.deinitialize(); }
+
+		[[nodiscard]] bool needs_resize() const noexcept { return context.needs_resize(); }
+
+		[[nodiscard]] bool resize() { return context.resize(); }
+
+		[[nodiscard]] bool draw(app::render& render, f32 delta) { return render.do_render(delta); }
+
+		[[nodiscard]] std::expected<vulkan::texture_id, std::string> load_texture(const std::filesystem::path& path)
+		{
+			return context.load_texture(path);
+		}
+	};
+
+	template<>
+	struct backend<graphics_api::d3d11>
+	{
+		d3d11::context context;
+
+		template<typename Render>
+		[[nodiscard]] std::expected<void, std::string> initialize(HWND hwnd, extent<u16> size, bool vsync, Render& render)
+		{
+			context.set_vsync(vsync);
+
+			if (auto result = context.initialize(hwnd); not result)
+				return std::unexpected(result.error());
+
+			render.initialize(context, size);
+			return {};
+		}
+
+		void deinitialize() { context.deinitialize(); }
+
+		[[nodiscard]] bool needs_resize() const noexcept { return false; }
+
+		[[nodiscard]] bool resize()
+		{
+			if (auto result = context.resize(); not result)
+			{
+				log::println("D3D11: {}", result.error());
+				return false;
+			}
+			return true;
+		}
+
+		[[nodiscard]] bool draw(app::render& render, f32 delta) { return render.do_render(delta); }
+
+		[[nodiscard]] std::expected<vulkan::texture_id, std::string> load_texture(const std::filesystem::path& path)
+		{
+			return context.load_texture(path);
+		}
+	};
+
+	using active_backend = backend<active_api>;
+
 	inline namespace detail
 	{
-		app::window     window;
-		app::inputs     inputs;
+		app::window window;
+		app::inputs inputs;
 		app::render m_render;
-		vulkan::context vulkan;
+		active_backend gfx;
 
 		u64 frames{0};
 
@@ -78,9 +158,9 @@ namespace deckard::app
 			if (is_resizing)
 				return;
 
-			if (window.is_invalidated() or vulkan.needs_resize())
+			if (window.is_invalidated() or gfx.needs_resize())
 			{
-				if (vulkan.resize())
+				if (gfx.resize())
 				{
 					m_render.notify_size(window.get_clientsize());
 					window.clear_invalidated();
@@ -189,17 +269,8 @@ namespace deckard::app
 		if (auto result = detail::window.initialize(opt.size, opt.fullscreen, opt.monitor, opt.title); not result)
 			return std::unexpected(result.error());
 
-		// vulkan
-		detail::vulkan.set_debug_callback(
-		  [](const std::string_view severity, const std::string_view type, std::string_view message) noexcept
-		  { log::println("Vulkan [{}] [{}]: {}", severity, type, message); });
-		detail::vulkan.set_vsync(opt.vsync);
-
-
-		if (auto result = detail::vulkan.initialize(detail::window.get_handle()); not result)
+		if (auto result = detail::gfx.initialize(detail::window.get_handle(), opt.size, opt.vsync, detail::m_render); not result)
 			return std::unexpected(result.error());
-
-		detail::m_render.initialize(detail::vulkan, opt.size);
 
 		// setup window and render
 		detail::window.set_resizable(opt.resizable);
@@ -241,7 +312,7 @@ namespace deckard::app
 			if (not detail::window.is_running())
 			{
 				detail::inputs.deinitialize();
-				detail::vulkan.deinitialize();
+				detail::gfx.deinitialize();
 				detail::m_render.deinitialize();
 				detail::window.deinitialize();
 				return false;
@@ -273,7 +344,7 @@ namespace deckard::app
 			else
 			{
 				detail::sync_swapchain();
-				if (not detail::m_render.do_render(detail::delta_time))
+				if (not detail::gfx.draw(detail::m_render, detail::delta_time))
 					return false;
 			}
 
@@ -297,7 +368,7 @@ namespace deckard::app
 
 	export [[nodiscard]] std::expected<vulkan::texture_id, std::string> load_texture(const std::filesystem::path& path)
 	{
-		return detail::vulkan.load_texture(path);
+		return detail::gfx.load_texture(path);
 	}
 
 	export void fullscreen(bool value) { detail::window.set_fullscreen(value); }

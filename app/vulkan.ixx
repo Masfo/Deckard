@@ -20,6 +20,7 @@ import std;
 import deckard.as;
 import deckard.types;
 import deckard.vec;
+import deckard.matrix;
 import deckard.colors;
 import deckard.debug;
 import deckard.assert;
@@ -82,35 +83,6 @@ namespace deckard::vulkan
 		std::vector<memory_range> free_ranges;
 	};
 
-	export struct texture_id
-	{
-		u32 value{std::numeric_limits<u32>::max()};
-
-		[[nodiscard]] explicit operator bool() const noexcept { return value != std::numeric_limits<u32>::max(); }
-
-		[[nodiscard]] friend bool operator==(texture_id, texture_id) noexcept = default;
-	};
-
-	export struct mesh_id
-	{
-		u32 value{std::numeric_limits<u32>::max()};
-
-		[[nodiscard]] explicit operator bool() const noexcept { return value != std::numeric_limits<u32>::max(); }
-
-		[[nodiscard]] friend bool operator==(mesh_id, mesh_id) noexcept = default;
-	};
-
-	// One 3D draw submitted for the current frame.
-	export struct mesh_draw
-	{
-		mesh_id             id{};
-		texture_id          texture{};
-		std::array<f32, 16> model{};  // column-major model transform
-		std::array<f32, 12> normal{}; // mat3 inverse-transpose of the model matrix, each column padded to 16 bytes
-		generic_color<f32, 3> color{1.0f, 1.0f, 1.0f};
-		f32                  emissive{0.0f};
-	};
-
 	struct texture_resource
 	{
 		image_resource  image{};
@@ -127,18 +99,18 @@ namespace deckard::vulkan
 	// Matches the push constant block in mesh.vert / mesh.frag.
 	struct mesh_push_constant
 	{
-		std::array<f32, 16> model;
-		std::array<f32, 12> normal; // mat3 in std430: three columns, each padded to 16 bytes
-		std::array<f32, 4>  color;  // RGB tint, W emissive strength
+		matrix::mat4             model;
+		std::array<vec::vec4, 3> normal; // mat3 in std430: three columns, each padded to 16 bytes
+		vec::vec4                color;  // RGB tint, W emissive strength
 	};
 
 	static_assert(sizeof(mesh_push_constant) == 128);
 
 	struct scene_uniform
 	{
-		std::array<f32, 16> view_projection;
-		std::array<f32, 4>  light_position_intensity;
-		std::array<f32, 4>  light_color_radius;
+		matrix::mat4 view_projection;
+		vec::vec4    light_position_intensity;
+		vec::vec4    light_color_radius;
 	};
 
 	static_assert(sizeof(scene_uniform) == 96);
@@ -165,8 +137,6 @@ namespace deckard::vulkan
 
 	static_assert(sizeof(vec::vec2) == 2 * sizeof(f32));
 	static_assert(std::is_standard_layout_v<vertex2d>);           // offsetof needs this
-
-	export inline constexpr u32 max_batch_vertices = 3u * 32768u; // multiple of 3, ~1.1 MiB per frame slot
 
 	// Format of the depth attachment that is bound to every dynamic rendering pass.
 	export inline constexpr VkFormat default_depth_format = VK_FORMAT_D32_SFLOAT;
@@ -880,8 +850,7 @@ namespace deckard::vulkan
 
 		bool draw(
 		  std::span<const vertex2d> batch = {}, std::span<const mesh_draw> meshes = {},
-		  rgb<f32> clear_rgb = default_clear_rgb,
-		  std::array<f32, 16> view_projection = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1})
+		  rgb<f32> clear_rgb = default_clear_rgb, const matrix::mat4& view_projection = {})
 		{
 
 			if (m_swapchain_images.empty())
@@ -956,8 +925,7 @@ namespace deckard::vulkan
 
 		[[nodiscard]] std::expected<image_rgb, std::string> screenshot(
 		  std::span<const vertex2d> batch = {}, std::span<const mesh_draw> meshes = {},
-		  generic_color<f32, 3> clear_rgb = default_clear_rgb,
-		  std::array<f32, 16> view_projection = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1})
+		  generic_color<f32, 3> clear_rgb = default_clear_rgb, const matrix::mat4& view_projection = {})
 		{
 			if (m_device == VK_NULL_HANDLE or m_swapchain_images.empty())
 				return std::unexpected("Vulkan swapchain must be initialized before taking a screenshot");
@@ -1604,13 +1572,13 @@ namespace deckard::vulkan
 
 		std::expected<void, std::string> record_frame(
 		  const frame_slot& frame, u32 image_index, std::span<const mesh_draw> meshes,
-		  const std::array<f32, 16>& view_projection)
+		  const matrix::mat4& view_projection)
 		{
 			const VkExtent2D extent = m_swapchain_extent;
 			const scene_uniform scene{
 			  view_projection,
-			  {m_scene_light.position.x, m_scene_light.position.y, m_scene_light.position.z, m_scene_light.intensity},
-			  {m_scene_light.color.x, m_scene_light.color.y, m_scene_light.color.z, m_scene_light.radius},
+			  {m_scene_light.position, m_scene_light.intensity},
+			  {m_scene_light.color, m_scene_light.radius},
 			};
 			std::memcpy(frame.scene.mapped, &scene, sizeof(scene));
 

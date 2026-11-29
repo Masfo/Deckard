@@ -8,12 +8,27 @@ import deckard.debug;
 import deckard.image;
 import deckard.random;
 import deckard.vulkan;
+import deckard.d3d11;
 import deckard.geometry;
 import deckard.math;
 import deckard.vec;
 
 export namespace deckard::app
 {
+	enum class graphics_api : u8
+	{
+		vulkan,
+		d3d11
+	};
+
+#ifdef DECKARD_GRAPHICS_D3D11
+	inline constexpr graphics_api active_api{graphics_api::d3d11};
+	using gfx_context = d3d11::context;
+#else
+	inline constexpr graphics_api active_api{graphics_api::vulkan};
+	using gfx_context = vulkan::context;
+#endif
+
 	export class render;
 
 
@@ -30,7 +45,7 @@ export namespace deckard::app
 		static constexpr u32 cap_vertices{cap_segments * 3};
 		static constexpr f32 round_cap_min_half_width{1.5f}; // thinner lines look the same with butt caps
 
-		vulkan::context* ctx{nullptr};
+		gfx_context*                ctx{nullptr};
 		extent<u16>                 size{1920, 1080};
 		f32                         hue{0.0f};
 		rgb<f32>                   clear_color{0.0f, 0.0f, 0.0f};
@@ -68,17 +83,10 @@ export namespace deckard::app
 			  = matrix::perspective(math::to_radians(camera_vertical_fov), aspect, camera_near, camera_far);
 
 			// Vulkan clip space has y pointing down; flip the projection instead of every vertex.
-			projection[1] = projection[1] * -1.0f;
+			if constexpr (active_api == graphics_api::vulkan)
+				projection[1] = projection[1] * -1.0f;
 
 			return projection * matrix::lookat_rh(camera_position, camera_target, camera_up);
-		}
-
-		[[nodiscard]] std::array<f32, 16> view_projection_data() const noexcept
-		{
-			const mat4 matrix = view_projection();
-			std::array<f32, 16> result{};
-			std::memcpy(result.data(), matrix.mat.data(), sizeof(result));
-			return result;
 		}
 
 		void update(f32 delta_time)
@@ -166,7 +174,7 @@ export namespace deckard::app
 		render_callback user_render;
 
 	public:
-		void initialize(vulkan::context& context, extent<u16> initial_size)
+		void initialize(gfx_context& context, extent<u16> initial_size)
 		{
 			ctx  = &context;
 			size = initial_size;
@@ -209,7 +217,7 @@ export namespace deckard::app
 			if (ctx == nullptr)
 				return false;
 
-			return ctx->draw(vertices, mesh_draws, clear_color, view_projection_data());
+			return ctx->draw(vertices, mesh_draws, clear_color, view_projection());
 		}
 
 		[[nodiscard]] bool do_render(f32 delta)
@@ -226,7 +234,7 @@ export namespace deckard::app
 			if (ctx == nullptr)
 				return std::unexpected("Renderer must be initialized before taking a screenshot");
 
-			return ctx->screenshot(vertices, mesh_draws, clear_color, view_projection_data());
+			return ctx->screenshot(vertices, mesh_draws, clear_color, view_projection());
 		}
 
 		void clear(const rgb<u8>& color = {0, 0, 0})
@@ -298,13 +306,9 @@ export namespace deckard::app
 			// Per-axis scale can be non-uniform, so normals need the inverse-transpose of the model matrix.
 			const mat4 normal_matrix = matrix::transpose(matrix::inverse(model));
 			for (std::size_t column = 0; column < 3; ++column)
-			{
-				draw.normal[column * 4 + 0] = normal_matrix[column].x;
-				draw.normal[column * 4 + 1] = normal_matrix[column].y;
-				draw.normal[column * 4 + 2] = normal_matrix[column].z;
-			}
+				draw.normal[column] = {normal_matrix[column].x, normal_matrix[column].y, normal_matrix[column].z, 0.0f};
 
-			std::memcpy(draw.model.data(), model.mat.data(), sizeof(draw.model));
+			draw.model = model;
 
 			draw.color = {
 			  color.r / 255.0f,

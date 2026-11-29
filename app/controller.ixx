@@ -1,6 +1,7 @@
 module;
 #include <Windows.h>
 #include <Xinput.h>
+#include "gameinput.h"
 
 export module deckard.app:pad;
 
@@ -12,6 +13,9 @@ import deckard.assert;
 
 namespace deckard::app
 {
+
+
+
 
 	export class pad
 	{
