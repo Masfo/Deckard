@@ -16,6 +16,8 @@ option(DECKARD_BUILD_EXAMPLES "Build examples" ${PROJECT_IS_TOP_LEVEL})
 option(DECKARD_BUILD_TOOLS "Build tools" ${PROJECT_IS_TOP_LEVEL})
 option(DECKARD_RUN_BUILDINC "Buildinc tool" ${PROJECT_IS_TOP_LEVEL})
 option(DECKARD_COPY_SHADERS "Shader copy" ${PROJECT_IS_TOP_LEVEL})
+option(DECKARD_TODOS "Build todos" ${PROJECT_IS_TOP_LEVEL})
+
 
 
 # find_program(SCCACHE sccache REQUIRED)
@@ -361,6 +363,7 @@ set(DECKARD_MODULES
 
   set(DECKARD_MODULES_IMPL
 
+	
 	app/vulkan/impl/command_buffer.cxx
 	app/vulkan/impl/debug.cxx
 	app/vulkan/impl/device.cxx
@@ -369,7 +372,12 @@ set(DECKARD_MODULES
 	app/vulkan/impl/surface.cxx
 	app/vulkan/impl/synchronization.cxx
 	app/vulkan/impl/swapchain.cxx
+
+	debug/log-impl.cppm
+
   )
+
+
 
 
 # $<$<PLATFORM_ID:Linux,Windows>:OpenGL::GL>
@@ -391,7 +399,7 @@ target_sources(deckard
 	PRIVATE ${DECKARD_MODULES_IMPL}
 )
 
-#target_include_directories(deckard PUBLIC ${CMAKE_CURRENT_LIST_DIR}/external/gl)
+target_include_directories(deckard PUBLIC ${CMAKE_CURRENT_LIST_DIR}/external/)
 
 
 
@@ -404,6 +412,8 @@ set(THIRD_PARTY_LIBS
 	Comctl32.lib
 	shcore.lib
 	msimg32.lib # for GradientFill
+	Version.lib
+	${CMAKE_CURRENT_LIST_DIR}/lib/gameinput.lib
 	#cpuid
    # libcpmtd.lib
    # libcmtd.lib
@@ -477,6 +487,15 @@ if(DECKARD_RUN_BUILDINC)
 	endif()
 endif()
 
+if(DECKARD_TODOS)
+	add_custom_target(todos
+		COMMAND "$ENV{ComSpec}" /c "call todos.cmd >nul"
+		WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+		COMMENT "Generating todos"
+		VERBATIM
+	)
+	add_dependencies(deckard todos)
+endif()
 
 if(DECKARD_BUILD_TESTS)
 	enable_testing()
@@ -488,6 +507,11 @@ if(DECKARD_BUILD_EXAMPLES)
 	#add_subdirectory(example/empty)
 	add_subdirectory(example/window)
 	add_subdirectory(example/threader)
+
+	if(DECKARD_TODOS)
+		add_dependencies(window todos)
+		add_dependencies(threader todos)
+	endif()
 endif()
 
 if(DECKARD_BUILD_TOOLS)

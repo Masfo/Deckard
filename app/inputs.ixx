@@ -11,6 +11,82 @@ import deckard.utf8;
 
 namespace deckard::app
 {
+
+	/*
+	 *  ████     ████    █    █   ██████   ██████   █    █   █████    █    █   ██████
+	 * █        █    █   ██  ██   █          ██     ██   █   █    █   █    █     ██
+	 * █  ███   ██████   █ ██ █   ████       ██     █ █  █   █████    █    █     ██
+	 * █    █   █    █   █    █   █          ██     █  █ █   █        █    █     ██
+	 *  ████    █    █   █    █   ██████   ██████   █   ██   █         ████      ██
+	 */
+	export struct GameInputVersion
+	{
+		u16 major{0};
+		u16 minor{0};
+		u16 patch{0};
+		u16 build{0};
+	};
+
+	export std::expected<GameInputVersion, std::string> gameinput_version()
+	{
+		auto module = GetModuleHandleW(L"GameInputRedist.dll");
+		if (module == nullptr)
+			module = GetModuleHandleW(L"GameInput.dll");
+		if (module == nullptr)
+		{
+			return std::unexpected("no GameInput runtime DLL is loaded");
+		}
+
+		std::array<wchar_t, MAX_PATH> path{};
+		const auto                    path_size = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
+		if (path_size == 0 or path_size >= static_cast<DWORD>(path.size()))
+		{
+			return std::unexpected("failed to get runtime DLL path");
+		}
+
+		DWORD      ignored{};
+		const auto version_size = GetFileVersionInfoSizeW(path.data(), &ignored);
+		if (version_size == 0)
+		{
+			return std::unexpected("version resource not found");
+		}
+
+		std::vector<std::byte> version_data(version_size);
+		if (not GetFileVersionInfoW(path.data(), 0, version_size, version_data.data()))
+		{
+			return std::unexpected("failed to read version resource");
+		}
+
+		void* version_info{};
+		UINT  version_info_size{};
+		if (not VerQueryValueW(version_data.data(), L"\\", &version_info, &version_info_size)
+			or version_info_size < sizeof(VS_FIXEDFILEINFO))
+		{
+			return std::unexpected("invalid version resource");
+		}
+
+		const auto* file_version = static_cast<const VS_FIXEDFILEINFO*>(version_info);
+		if (file_version->dwSignature != 0xFEEF'04BD)
+		{
+			return std::unexpected("invalid version signature");
+		}
+
+
+		return GameInputVersion{
+		  HIWORD(file_version->dwFileVersionMS),
+		  LOWORD(file_version->dwFileVersionMS),
+		  HIWORD(file_version->dwFileVersionLS),
+		  LOWORD(file_version->dwFileVersionLS)};
+	}
+
+
+	/*
+	 * ██████   █    █   █████    █    █   ██████    ████
+	 *   ██     ██   █   █    █   █    █     ██     █
+	 *   ██     █ █  █   █████    █    █     ██      ████
+	 *   ██     █  █ █   █        █    █     ██          █
+	 * ██████   █   ██   █         ████      ██      ████
+	 */
 	enum class key_state : u8
 	{
 		up            = 0,
@@ -25,9 +101,9 @@ namespace deckard::app
 	export class inputs
 	{
 	private:
-		f32 m_poll_timer{0.0f};
+		f32                                  m_poll_timer{0.0f};
 		std::array<key_state, MAX_KEY_COUNT> m_key_states{};
-		utf8::string textbuffer;
+		utf8::string                         textbuffer;
 
 		void poll_keyboard()
 		{
