@@ -60,12 +60,107 @@ export namespace deckard::utf8
 
 	[[nodiscard]] constexpr auto u8_at(std::span<const u8> s, usize i) -> u8 { return static_cast<u8>(s[i]); }
 
+	//
+
+	constexpr u32 accept = 2;
+	constexpr u32 sync   = 16;
+
+	constexpr std::array<u32, 256> table_dfa = []
+	{
+		std::array<u32, 256> t{};
+		auto                 fill = [&](usize lo, usize hi, u32 v)
+		{
+			for (usize i = lo; i <= hi; ++i)
+				t[i] = v;
+		};
+
+		fill(0x00, 0x7F, 0xCAE2'BB8A);
+		fill(0x80, 0x8F, 0xAEF0'5F22);
+		fill(0x90, 0x9F, 0xBFF0'5F22);
+		fill(0xA0, 0xBF, 0xBF90'5F22);
+		fill(0xC0, 0xC1, 0xC631'8CBB);
+		fill(0xC2, 0xDF, 0xCB8D'C637);
+		fill(0xE0, 0xE0, 0xC656'5DD9);
+		fill(0xE1, 0xEC, 0xC8C7'771D);
+		fill(0xED, 0xED, 0xC633'18CC);
+		fill(0xEE, 0xEF, 0xC8C7'771D);
+		fill(0xF0, 0xF0, 0xCBBA'EEEB);
+		fill(0xF1, 0xF3, 0xC8C9'7725);
+		fill(0xF4, 0xF4, 0xC654'6551);
+		fill(0xF5, 0xFF, 0xC631'8CBB);
+		return t;
+	}();
+
+	[[nodiscard]] constexpr auto transitions(u8 b) noexcept -> u32
+	{
+		if (b <= 0x7F)
+			return 0xCAE2'BB8A;
+		if (b <= 0x8F)
+			return 0xAEF0'5F22;
+		if (b <= 0x9F)
+			return 0xBFF0'5F22;
+		if (b <= 0xBF)
+			return 0xBF90'5F22;
+		if (b <= 0xC1)
+			return 0xC631'8CBB; // C0-C1 invalid
+		if (b <= 0xDF)
+			return 0xCB8D'C637;
+		if (b == 0xE0)
+			return 0xC656'5DD9;
+		if (b == 0xED)
+			return 0xC633'18CC;
+		if (b <= 0xEF)
+			return 0xC8C7'771D; // E1-EC, EE-EF
+		if (b == 0xF0)
+			return 0xCBBA'EEEB;
+		if (b <= 0xF3)
+			return 0xC8C9'7725; // F1-F3
+		if (b == 0xF4)
+			return 0xC654'6551;
+		return 0xC631'8CBB;     // F5-FF invalid
+	}
+
+	[[nodiscard]] constexpr auto assemble(std::span<const u8> seq) noexcept -> char32
+	{
+		char32 cp = seq[0] & (0xFFu >> (seq.size() + 1)); // 2 -> 0x1F, 3 -> 0x0F, 4 -> 0x07
+		for (const u8 b : seq.subspan(1))
+			cp = (cp << 6) | (b & 0x3Fu);
+		return cp;
+	}
+
+	//[[nodiscard]] constexpr auto step(u32 s, u8 b) noexcept -> u32 { return transitions(b) >> (s & 31); }
+
+	[[nodiscard]] constexpr auto step(u32 s, u8 b) noexcept -> u32 { return table_dfa[b] >> (s & 31); }
+
+	[[nodiscard]] constexpr auto is_error(u32 s) noexcept -> bool { return ((0x4459'A285u >> (s & 31)) & 1) == 0; }
+
+	[[nodiscard]] constexpr auto partial(u32 s) noexcept -> u32 { return (0x9228'3845u >> ((s + 12) & 31)) & 3; }
+
 
 } // namespace deckard::utf8
 
 export namespace deckard::utf8
 {
+	[[nodiscard]] constexpr auto decode_unchecked_new(std::span<const u8> buf, usize index) noexcept -> decode_result
+	{
+		// precondition: index < buf.size()
+		if (buf[index] < 0x80)
+			return {buf[index], 1};
 
+		u32 state = utf8::accept;
+		for (usize i = index; i < buf.size(); ++i)
+		{
+			const u32 next = utf8::step(state, buf[i]);
+
+			if (utf8::is_error(next)) // bad byte is not consumed
+				return {REPLACEMENT_CHARACTER, static_cast<u32>(std::max<usize>(i - index, 1))};
+
+			state = next;
+			if ((state & 31) == utf8::accept)
+				return {assemble(buf.subspan(index, i - index + 1)), static_cast<u32>(i - index + 1)};
+		}
+		return {REPLACEMENT_CHARACTER, static_cast<u32>(buf.size() - index)}; // truncated
+	}
 	decode_result decode_unchecked(std::span<const u8> buffer, usize index) noexcept
 	{
 		u8 byte = u8_at(buffer, index);
@@ -101,6 +196,7 @@ export namespace deckard::utf8
 		// Incomplete sequence
 		return {REPLACEMENT_CHARACTER, bytes_consumed};
 	}
+
 
 	auto decode(std::span<const u8> buffer, usize index) noexcept -> std::optional<decode_result>
 	{
@@ -180,8 +276,6 @@ export namespace deckard::utf8
 
 		return count;
 	}
-
-
 
 	std::optional<usize> length(std::span<const u8> buffer)
 	{
@@ -282,8 +376,6 @@ export namespace deckard::utf8
 	}
 
 	std::optional<usize> length(std::string_view buffer) { return length(to_span(buffer)); }
-
-
 
 	std::expected<void, std::string> valid(std::span<const u8> buffer)
 	{

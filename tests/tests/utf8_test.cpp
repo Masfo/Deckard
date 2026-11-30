@@ -1,5 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
-
+#include <catch2/benchmark/catch_benchmark.hpp>
 
 import std;
 import deckard.utf8;
@@ -2589,4 +2589,100 @@ TEST_CASE("normalization", "[utf8][normalization]")
 	}
 
 	SECTION("tests") { }
+}
+
+
+namespace utf8_bench
+{
+	struct range
+	{
+		char32 lo, hi;
+	};
+
+	void push_utf8(std::vector<u8>& out, char32 cp)
+	{
+		const auto b = [](char32 v) { return static_cast<u8>(v); };
+
+		if (cp < 0x80)
+			out.push_back(b(cp));
+		else if (cp < 0x800)
+			out.insert(out.end(), {b(0xC0 | (cp >> 6)), b(0x80 | (cp & 0x3F))});
+		else if (cp < 0x1'0000)
+			out.insert(out.end(), {b(0xE0 | (cp >> 12)), b(0x80 | ((cp >> 6) & 0x3F)), b(0x80 | (cp & 0x3F))});
+		else
+			out.insert(
+			  out.end(),
+			  {b(0xF0 | (cp >> 18)), b(0x80 | ((cp >> 12) & 0x3F)), b(0x80 | ((cp >> 6) & 0x3F)), b(0x80 | (cp & 0x3F))});
+	}
+
+	// Picks a range uniformly per codepoint, so repeating a range in the list weights it.
+	[[nodiscard]] auto make_dataset(std::span<const range> ranges, usize count) -> std::vector<u8>
+	{
+		std::mt19937_64                      rng{0xDECA'FBAD}; // fixed seed: same data every run
+		std::uniform_int_distribution<usize> pick{0, ranges.size() - 1};
+
+		std::vector<u8> out;
+		out.reserve(count * 4);
+
+
+		for (usize n = 0; n < count; ++n)
+		{
+			const auto& [lo, hi] = ranges[pick(rng)];
+			const u32 cp = std::uniform_int_distribution<u32>{static_cast<u32>(lo), static_cast<u32>(hi)}(rng);
+			push_utf8(out, static_cast<char32>(cp));
+		}
+		return out;
+	}
+
+	// The next index depends on bytes_consumed, so this measures a realistic decode loop.
+	template<auto Decode>
+	[[nodiscard]] auto decode_all(std::span<const u8> buf) noexcept -> u64
+	{
+		u64   sum = 0;
+		usize i   = 0;
+		while (i < buf.size())
+		{
+			const auto r = Decode(buf, i);
+			sum += r.codepoint;
+			i += r.bytes_consumed;
+		}
+		return sum;
+	}
+
+	struct dataset
+	{
+		std::string_view name;
+		std::vector<u8>  data;
+	};
+} // namespace
+
+TEST_CASE("utf8 decode throughput", "[utfbenchmark]")
+{
+	constexpr usize count = 262'144;
+
+	constexpr utf8_bench::range ascii{0x20, 0x7E};
+	constexpr utf8_bench::range cyrillic{0x0400, 0x04FF};  // 2 bytes
+	constexpr utf8_bench::range cjk{0x4E00, 0x9FFF};       // 3 bytes
+	constexpr utf8_bench::range emoji{0x1'F600, 0x1'F64F}; // 4 bytes
+
+	constexpr std::array mixed{ascii, ascii, ascii, ascii, cyrillic, cjk, cjk, emoji};
+
+	const std::array<utf8_bench::dataset, 5> sets{{
+	  {"ascii",  utf8_bench::make_dataset(std::array{ascii}, count)},
+	  {"2-byte", utf8_bench::make_dataset(std::array{cyrillic}, count)},
+	  {"3-byte", utf8_bench::make_dataset(std::array{cjk}, count)},
+	  {"4-byte", utf8_bench::make_dataset(std::array{emoji}, count)},
+	  {"mixed",  utf8_bench::make_dataset(mixed, count)},
+	}};
+
+	for (const auto& set : sets)
+	{
+		const std::span<const u8> buf{set.data};
+
+		// Both decoders must agree on valid input before timing means anything.
+		REQUIRE(utf8_bench::decode_all<utf8::decode_unchecked_new>(buf) == utf8_bench::decode_all<utf8::decode_unchecked>(buf));
+
+		BENCHMARK(std::string{set.name} + " / old") { return utf8_bench::decode_all<utf8::decode_unchecked>(buf); };
+		BENCHMARK(std::string{set.name} + " / new") { return utf8_bench::decode_all<utf8::decode_unchecked_new>(buf); };
+	}
 }
