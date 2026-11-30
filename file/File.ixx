@@ -1,17 +1,14 @@
 module;
 #include <windows.h>
+#include <version> 
 
 export module deckard.file;
-import deckard.log;
 
 import std;
 import deckard.debug;
-import deckard.as;
 import deckard.types;
 import deckard.assert;
-import deckard.helpers;
 import deckard.platform;
-import deckard.helpers;
 import deckard.stringhelper;
 import deckard.random;
 import deckard.utils.hash;
@@ -20,7 +17,6 @@ import deckard.utf8;
 namespace fs = std::filesystem;
 using namespace std::string_literals;
 using namespace deckard::literals;
-
 
 namespace deckard::file
 {
@@ -52,6 +48,14 @@ namespace deckard::file
 		u64                 offset{0};
 		u64                 chunk_size{4096}; // For read_chunks
 		filemode            mode{filemode::overwrite};
+	};
+
+	export struct read_options
+	{
+		fs::path      filename;
+		std::span<u8> buffer;
+		u64           size{0};
+		u64           offset{0};
 	};
 
 	// ##################################################################################################################
@@ -133,7 +137,7 @@ namespace deckard::file
 				}
 			}
 
-			if (not WriteFile(handle, content.data(), as<DWORD>(content_size), &bytes_written, nullptr))
+			if (not WriteFile(handle, content.data(), static_cast<DWORD>(content_size), &bytes_written, nullptr))
 			{
 				CloseHandle(handle);
 				return std::unexpected(std::format(
@@ -172,8 +176,7 @@ namespace deckard::file
 		}
 
 		// read impl
-		template<typename T>
-		return_type read_impl(fs::path file, std::span<T> buffer, u64 buffer_size, u64 offset = 0)
+		return_type read_impl(fs::path file, std::span<u8> buffer, u64 buffer_size, u64 offset = 0)
 		{
 			file = std::filesystem::absolute(file);
 
@@ -226,7 +229,7 @@ namespace deckard::file
 				}
 			}
 
-			if (0 == ReadFile(handle, as<void*>(buffer.data()), as<DWORD>(buffer_size), &bytes_read, nullptr))
+			if (0 == ReadFile(handle, buffer.data(), static_cast<DWORD>(buffer_size), &bytes_read, nullptr))
 			{
 				CloseHandle(handle);
 				return std::unexpected(std::format(
@@ -279,9 +282,9 @@ namespace deckard::file
 	// read
 
 	// return: bytes read
-	export auto read(const options options)
+	export auto read(const read_options options)
 	{
-		return impl::read_impl<const u8>(
+		return impl::read_impl(
 		  options.filename, options.buffer, options.size == 0 ? options.buffer.size_bytes() : options.size, options.offset);
 	}
 
@@ -305,20 +308,28 @@ namespace deckard::file
 	// ##################################################################################################################
 	// read_chunks
 
-	export std::generator<std::span<u8>> read_chunks(const options options)
+	export std::generator<std::expected<std::span<u8>, std::string>> read_chunks(const options options)
 	{
-		if (not fs::exists(options.filename))
+		auto size = filesize(options.filename);
+		if (not size)
 		{
-			dbg::eprintln(
-			  "read_chunks: file '{}' does not exist", platform::string_from_wide(options.filename.wstring()).c_str());
+			co_yield std::unexpected(std::format(
+			  "read_chunks: file '{}' does not exist", platform::string_from_wide(options.filename.wstring()).c_str()));
+			co_return;
+		}
+		if (options.offset >= *size)
+		{
+			co_yield std::unexpected(
+			  std::format("read_chunks: offset ({}) is beyond file size ({})", options.offset, *size));
+			co_return;
+		}
+		if (options.chunk_size == 0)
+		{
+			co_yield std::unexpected(std::string{"read_chunks: chunk size is zero"});
 			co_return;
 		}
 
-		if (auto size = filesize(options.filename); size)
 		{
-			assert::check(options.offset < *size,
-						  std::format("read_chunks: offset ({}) is beyond file size ({})", options.offset, *size));
-
 			std::vector<u8> buffer;
 			buffer.resize(options.chunk_size);
 			u64 offset = options.offset;
@@ -326,20 +337,26 @@ namespace deckard::file
 			while (offset < *size)
 			{
 				u64  to_read = std::min(options.chunk_size, *size - offset);
-				auto res =
-				  read({.filename = options.filename,
-						.buffer   = std::span<u8>(buffer.data(), static_cast<size_t>(to_read)),
-						.size     = to_read,
-						.offset   = offset});
+				auto res     = read(
+				  {.filename = options.filename,
+				   .buffer   = std::span<u8>(buffer.data(), static_cast<size_t>(to_read)),
+				   .size     = to_read,
+				   .offset   = offset});
 
 				if (res)
 				{
+					if (*res == 0)
+					{
+						co_yield std::unexpected(
+						  std::format("read_chunks('{}'): read returned no data", options.filename.string()));
+						co_return;
+					}
 					co_yield std::span<u8>(buffer.data(), static_cast<size_t>(*res));
 					offset += *res;
 				}
 				else
 				{
-					dbg::eprintln("read_chunks('{}'): {}", options.filename.string(), res.error());
+					co_yield std::unexpected(std::format("read_chunks('{}'): {}", options.filename.string(), res.error()));
 					co_return;
 				}
 			}
@@ -348,33 +365,48 @@ namespace deckard::file
 	}
 
 	export template<u64 N, u64 start_offset = 0>
-	std::generator<std::span<u8>> read_chunks(fs::path file)
+	std::generator<std::expected<std::span<u8>, std::string>> read_chunks(fs::path file)
 	{
-		static_assert(N <= 8192, "read_chunks: N must be less than or equal to 8192 bytes");
+		static_assert(N > 0 and N <= 8192, "read_chunks: N must be between 1 and 8192 bytes");
 
-		if (auto size = filesize(file); size)
+		auto size = filesize(file);
+		if (not size)
 		{
-			assert::check(start_offset < *size,
-						  std::format("read_chunks: start_offset ({}) is beyond file size ({})", start_offset, *size));
+			co_yield std::unexpected(
+			  std::format("read_chunks: file '{}' does not exist", platform::string_from_wide(file.wstring())));
+			co_return;
+		}
+		if (start_offset >= *size)
+		{
+			co_yield std::unexpected(
+			  std::format("read_chunks: start_offset ({}) is beyond file size ({})", start_offset, *size));
+			co_return;
+		}
 
+		{
 			std::array<u8, N> buffer;
 			u64               offset = start_offset;
 			while (offset < *size)
 			{
 				u64  to_read = std::min(N, *size - offset);
-				auto res =
-				  read({.file   = file,
-						.buffer = std::span<u8>(buffer.data(), static_cast<size_t>(to_read)),
-						.size   = to_read,
-						.offset = offset});
+				auto res     = read(
+				  {.filename = file,
+				   .buffer   = std::span<u8>(buffer.data(), static_cast<size_t>(to_read)),
+				   .size     = to_read,
+				   .offset   = offset});
 				if (res)
 				{
+					if (*res == 0)
+					{
+						co_yield std::unexpected(std::format("read_chunks('{}'): read returned no data", file.string()));
+						co_return;
+					}
 					co_yield std::span<u8>(buffer.data(), static_cast<size_t>(*res));
 					offset += *res;
 				}
 				else
 				{
-					dbg::eprintln("read_chunks('{}'): {}", file.string(), res.error());
+					co_yield std::unexpected(std::format("read_chunks('{}'): {}", file.string(), res.error()));
 					co_return;
 				}
 			}
@@ -401,25 +433,15 @@ namespace deckard::file
 	// NOTE: Mapping lifetime must be tied to the generator frame.
 	// We use a local std::unique_ptr with a lambda deleter inside map() for RAII.
 
-	/*
-		for (auto& i : file::map({.file = "260.bin", .chunk_size=32}))
+	export
+	  [[nodiscard]] std::generator<std::expected<std::reference_wrapper<view_map>, std::string>> map(const options option)
 	{
+		// TODO: expected<&>
 
-		log::println("map {}, offset {}, {}", i.chunk_buffer.size(), i.offset, to_hex_string(i.chunk_buffer));
-
-		//i.offset += i.chunk_size;
-		i.chunk_size = (i.chunk_size == 64) ? 32 : 64;
-
-		if (i.offset >= 128)
-			i.stop();
-
-	}
-	*/
-	export [[nodiscard]] std::generator<view_map&> map(const options option)
-	{
 		if (not fs::exists(option.filename))
 		{
-			log::println("filemap: file '{}' does not exist", platform::string_from_wide(option.filename.wstring()).c_str());
+			co_yield std::unexpected(std::format(
+			  "filemap: file '{}' does not exist", platform::string_from_wide(option.filename.wstring()).c_str()));
 			co_return;
 		}
 
@@ -438,7 +460,8 @@ namespace deckard::file
 		  option.filename.wstring().c_str(), rw, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 		if (handle == INVALID_HANDLE_VALUE)
 		{
-			log::println("filemap: could not open file '{}'", platform::string_from_wide(option.filename.wstring()).c_str());
+			co_yield std::unexpected(std::format(
+			  "filemap: could not open file '{}'", platform::string_from_wide(option.filename.wstring()).c_str()));
 			co_return;
 		}
 
@@ -446,17 +469,19 @@ namespace deckard::file
 		if (size == 0)
 		{
 			CloseHandle(handle);
-			log::println("filemap: file '{}' is empty", platform::string_from_wide(option.filename.wstring()).c_str());
+			co_yield std::unexpected(
+			  std::format("filemap: file '{}' is empty", platform::string_from_wide(option.filename.wstring()).c_str()));
 			co_return;
 		}
 
 		if (option.offset >= size)
 		{
 			CloseHandle(handle);
-			log::println("filemap: offset {} is beyond end of file '{}' (size {})",
-						 option.offset,
-						 platform::string_from_wide(option.filename.wstring()).c_str(),
-						 size);
+			co_yield std::unexpected(std::format(
+			  "filemap: offset {} is beyond end of file '{}' (size {})",
+			  option.offset,
+			  platform::string_from_wide(option.filename.wstring()).c_str(),
+			  size));
 			co_return;
 		}
 
@@ -465,19 +490,20 @@ namespace deckard::file
 		if (mapping == nullptr)
 		{
 			CloseHandle(handle);
-			log::println("filemap: could not create mapping for file '{}'",
-						 platform::string_from_wide(option.filename.wstring()).c_str());
+			co_yield std::unexpected(std::format("filemap: could not create mapping for file '{}'",
+												 platform::string_from_wide(option.filename.wstring()).c_str()));
 			co_return;
 		}
 
 		CloseHandle(handle);
 		handle = nullptr;
 
-		u8* raw_address = as<u8*>(MapViewOfFile(mapping, filemapping, 0, 0, 0));
+		u8* raw_address = static_cast<u8*>(MapViewOfFile(mapping, filemapping, 0, 0, 0));
 		if (raw_address == nullptr)
 		{
 			CloseHandle(mapping);
-			log::println("filemap: could not map file '{}'", platform::string_from_wide(option.filename.wstring()).c_str());
+			co_yield std::unexpected(std::format(
+			  "filemap: could not map file '{}'", platform::string_from_wide(option.filename.wstring()).c_str()));
 			co_return;
 		}
 		CloseHandle(mapping);
@@ -512,7 +538,7 @@ namespace deckard::file
 
 			view_map chunk{.offset = current_offset, .chunk_size = chunk_size, .chunk = chunk_span};
 
-			co_yield chunk;
+			co_yield std::ref(chunk);
 
 			if (chunk.m_stop or chunk.chunk_size == 0)
 				break;
@@ -520,8 +546,8 @@ namespace deckard::file
 			if (option.mode == filemode::readwrite)
 				FlushViewOfFile(chunk.chunk.data(), chunk.chunk_size);
 
-			current_offset =
-			  (chunk.offset != original_offset) ? (chunk.offset + chunk.chunk_size) : (original_offset + original_size);
+			current_offset
+			  = (chunk.offset != original_offset) ? (chunk.offset + chunk.chunk_size) : (original_offset + original_size);
 			desired_chunk_size = chunk.chunk_size;
 		}
 
@@ -646,15 +672,15 @@ namespace deckard::file
 								  m_buffer.data() + static_cast<size_t>(written_total),
 								  static_cast<DWORD>(chunk),
 								  &bytes_written,
-								  nullptr))
+								  nullptr)
+					or bytes_written == 0)
+				{
+					write_offset += written_total;
+					m_buffer.erase(m_buffer.begin(), m_buffer.begin() + static_cast<std::ptrdiff_t>(written_total));
 					return std::unexpected(std::string{"appender: write failed"});
-
-				if (bytes_written == 0)
-					return std::unexpected(std::string{"appender: write failed"});
+				}
 
 				written_total += bytes_written;
-
-				log::println("flush: {}/{}", bytes_written, written_total);
 			}
 
 			write_offset += written_total;
@@ -663,18 +689,63 @@ namespace deckard::file
 			return std::expected<u32, std::string>{static_cast<u32>(written_total)};
 		}
 
+		std::expected<void, std::string> close()
+		{
+			if (handle == INVALID_HANDLE_VALUE)
+				return {};
+
+			m_stop = true;
+			std::string errors;
+			auto        add_error = [&errors](std::string message)
+			{
+				if (not errors.empty())
+					errors += "; ";
+				errors += message;
+			};
+
+			if (auto result = flush(); not result)
+				add_error(std::format("appender: flush failed '{}'", result.error()));
+			if (not FlushFileBuffers(handle))
+				add_error(std::format("appender: could not flush file '{}' (error {})",
+									  platform::string_from_wide(m_file.wstring()),
+									  platform::get_error()));
+
+			LARGE_INTEGER target_size{};
+			target_size.QuadPart = static_cast<LONGLONG>(write_offset);
+			if (SetFilePointerEx(handle, target_size, nullptr, FILE_BEGIN) == 0)
+				add_error(
+				  std::format("appender: seek for resize failed '{}'", platform::string_from_wide(m_file.wstring())));
+			else if (SetEndOfFile(handle) == 0)
+				add_error(std::format("appender: could not resize file '{}' (error {})",
+									  platform::string_from_wide(m_file.wstring()),
+									  platform::get_error()));
+
+			if (not CloseHandle(handle))
+				add_error(std::format("appender: could not close file '{}' (error {})",
+									  platform::string_from_wide(m_file.wstring()),
+									  platform::get_error()));
+			handle = INVALID_HANDLE_VALUE;
+
+			if (not errors.empty())
+				return std::unexpected(std::move(errors));
+			return {};
+		}
+
 	private:
 		HANDLE          handle{INVALID_HANDLE_VALUE};
 		std::vector<u8> m_buffer{};
+		fs::path        m_file{};
 
-		friend std::generator<writer_view&> writer(const writer_options option);
+		friend std::generator<std::expected<std::reference_wrapper<writer_view>, std::string>> writer(
+		  const writer_options option);
 	};
 
-	export [[nodiscard]] std::generator<writer_view&> writer(const writer_options option)
+	export [[nodiscard]] std::generator<std::expected<std::reference_wrapper<writer_view>, std::string>> writer(
+	  const writer_options option)
 	{
 		if (option.filename.empty())
 		{
-			log::println("appender: filename is empty");
+			co_yield std::unexpected(std::string{"appender: filename is empty"});
 			co_return;
 		}
 		auto file = std::filesystem::absolute(option.filename);
@@ -683,15 +754,17 @@ namespace deckard::file
 		  file.wstring().c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 		if (handle == INVALID_HANDLE_VALUE)
 		{
-			log::println("appender: could not open file '{}'", platform::string_from_wide(file.wstring()));
+			co_yield std::unexpected(
+			  std::format("appender: could not open file '{}'", platform::string_from_wide(file.wstring())));
 			co_return;
 		}
 
 		LARGE_INTEGER original_size{};
 		if (GetFileSizeEx(handle, &original_size) == 0)
 		{
-			log::println("appender: could not get file size '{}'", platform::string_from_wide(file.wstring()));
 			CloseHandle(handle);
+			co_yield std::unexpected(
+			  std::format("appender: could not get file size '{}'", platform::string_from_wide(file.wstring())));
 			co_return;
 		}
 
@@ -700,8 +773,9 @@ namespace deckard::file
 			LARGE_INTEGER current_size{};
 			if (GetFileSizeEx(handle, &current_size) == 0)
 			{
-				log::println("appender: could not get file size '{}'", platform::string_from_wide(file.wstring()));
 				CloseHandle(handle);
+				co_yield std::unexpected(
+				  std::format("appender: could not get file size '{}'", platform::string_from_wide(file.wstring())));
 				co_return;
 			}
 
@@ -712,8 +786,9 @@ namespace deckard::file
 
 				if (SetFilePointerEx(handle, target_size, nullptr, FILE_BEGIN) == 0 or SetEndOfFile(handle) == 0)
 				{
-					log::println("appender: could not preallocate file '{}'", platform::string_from_wide(file.wstring()));
 					CloseHandle(handle);
+					co_yield std::unexpected(
+					  std::format("appender: could not preallocate file '{}'", platform::string_from_wide(file.wstring())));
 					co_return;
 				}
 			}
@@ -724,47 +799,25 @@ namespace deckard::file
 		writer.initial_size = static_cast<u64>(original_size.QuadPart);
 		writer.write_offset = writer.initial_size;
 		writer.limit        = option.limit;
+		writer.m_file       = file;
 
 		struct handle_guard
 		{
-			HANDLE&      handle;
 			writer_view& writer;
-			fs::path     file;
 
 			~handle_guard()
 			{
-				if (handle == INVALID_HANDLE_VALUE)
-					return;
-
-				if (auto result = writer.flush(); not result)
-					log::println("appender: flush failed '{}'", result.error());
-
-				FlushFileBuffers(handle);
-
-				LARGE_INTEGER target_size{};
-				target_size.QuadPart = static_cast<LONGLONG>(writer.write_offset);
-
-				if (SetFilePointerEx(handle, target_size, nullptr, FILE_BEGIN) == 0)
-					log::println("appender: seek for resize failed '{}'", platform::string_from_wide(file.wstring()));
-				else if (SetEndOfFile(handle) == 0)
-					log::println("appender: could not resize file '{}' (error {})",
-								 platform::string_from_wide(file.wstring()),
-								 platform::get_error());
-
-				CloseHandle(handle);
-				handle = INVALID_HANDLE_VALUE;
+				if (auto result = writer.close(); not result)
+					dbg::eprintln("{}", result.error());
 			}
 		};
 
-		handle_guard close_guard{handle, writer, file};
-
-		if (writer.limit == 0)
-			co_return;
+		handle_guard close_guard{writer};
 
 		while (not writer.m_stop and not writer.full())
 		{
 			u64 previous_written = writer.m_written;
-			co_yield writer;
+			co_yield std::ref(writer);
 
 			if (writer.m_stop or writer.full())
 				break;
@@ -774,6 +827,8 @@ namespace deckard::file
 		}
 
 
+		if (auto result = writer.close(); not result)
+			co_yield std::unexpected(result.error());
 		co_return;
 	}
 
@@ -868,24 +923,22 @@ namespace deckard::file
 		}
 	};
 
-	export filemap_view map(const fs::path& file, u64 size = 0)
+	export std::expected<filemap_view, std::string> map(const fs::path& file, u64 size = 0)
 	{
 		filemap_view view{};
 
-		HANDLE handle =
-		  CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+		HANDLE handle = CreateFileW(
+		  file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 		if (handle == INVALID_HANDLE_VALUE)
 		{
-			log::println("filemap: could not open file '{}'", file.string());
-			return view;
+			return std::unexpected(std::format("filemap: could not open file '{}'", file.string()));
 		}
 
 		u64 file_size = filesize(file).value_or(0);
 		if (file_size == 0)
 		{
 			CloseHandle(handle);
-			log::println("filemap: invalid range for file '{}'", file.string());
-			return view;
+			return std::unexpected(std::format("filemap: invalid range for file '{}'", file.string()));
 		}
 
 		if (size == 0)
@@ -893,16 +946,15 @@ namespace deckard::file
 		else if (size > file_size)
 		{
 			CloseHandle(handle);
-			log::println("filemap: requested size {} exceeds file '{}' (size {})", size, file.string(), size);
-			return view;
+			return std::unexpected(
+			  std::format("filemap: requested size {} exceeds file '{}' (size {})", size, file.string(), file_size));
 		}
 
 		HANDLE mapping = CreateFileMappingW(handle, nullptr, PAGE_READONLY, 0, 0, nullptr);
 		CloseHandle(handle);
 		if (mapping == nullptr)
 		{
-			log::println("filemap: could not create mapping for file '{}'", file.string());
-			return view;
+			return std::unexpected(std::format("filemap: could not create mapping for file '{}'", file.string()));
 		}
 
 		auto* address = static_cast<const u8*>(MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, static_cast<SIZE_T>(size)));
@@ -911,8 +963,7 @@ namespace deckard::file
 
 		if (address == nullptr)
 		{
-			log::println("filemap: could not map file '{}'", file.string());
-			return view;
+			return std::unexpected(std::format("filemap: could not map file '{}'", file.string()));
 		}
 
 		view.address = address;
@@ -951,7 +1002,12 @@ namespace deckard::file
 		}
 
 		auto view = map(file);
-		std::ranges::copy_n(view.raw_data(), out.size(), out.begin());
+		if (not view)
+			return std::unexpected(view.error());
+		if (out.size() > view->size)
+			return std::unexpected(
+			  std::format("read_memorymapped_file: file '{}' is smaller than the requested header", file.string()));
+		std::ranges::copy_n(view->raw_data(), out.size(), out.begin());
 
 		return {};
 	}
@@ -1034,8 +1090,8 @@ namespace deckard::file
 		return std::string(result->begin(), result->end());
 	}
 
-	export std::expected<std::vector<std::string>, std::string>
-	read_lines_exact(fs::path path, std::string_view delimiter, bool include_empty_lines = true)
+	export std::expected<std::vector<std::string>, std::string> read_lines_exact(
+	  fs::path path, std::string_view delimiter, bool include_empty_lines = true)
 	{
 		using namespace deckard::string;
 
@@ -1046,8 +1102,8 @@ namespace deckard::file
 		return split_exact(*result, delimiter, include_empty_lines);
 	}
 
-	export std::expected<std::vector<std::string>, std::string>
-	read_lines_delimiter(fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
+	export std::expected<std::vector<std::string>, std::string> read_lines_delimiter(
+	  fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
 	{
 		using namespace deckard::string;
 
@@ -1063,14 +1119,14 @@ namespace deckard::file
 		return read_lines_exact(path, delimiter, include_empty_lines);
 	}
 
-	export std::expected<std::vector<std::string>, std::string>
-	read_lines(fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
+	export std::expected<std::vector<std::string>, std::string> read_lines(
+	  fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
 	{
 		return read_lines_delimiter(path, delimiter, include_empty_lines);
 	}
 
-	export std::expected<std::vector<std::string>, std::string>
-	read_all_lines(fs::path path, std::string_view delimiter = "\n")
+	export std::expected<std::vector<std::string>, std::string> read_all_lines(
+	  fs::path path, std::string_view delimiter = "\n")
 	{
 		return read_lines(path, delimiter, true);
 	}
@@ -1078,8 +1134,8 @@ namespace deckard::file
 	// try read
 
 	export template<arithmetic T>
-	std::expected<std::vector<T>, std::string>
-	read_lines_as(fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
+	std::expected<std::vector<T>, std::string> read_lines_as(
+	  fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
 	{
 		using namespace deckard::string;
 
@@ -1108,8 +1164,8 @@ namespace deckard::file
 	}
 
 	export template<arithmetic T>
-	std::expected<std::vector<std::optional<T>>, std::string>
-	try_read_lines_as(fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
+	std::expected<std::vector<std::optional<T>>, std::string> try_read_lines_as(
+	  fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
 	{
 		using namespace deckard::string;
 
@@ -1128,14 +1184,14 @@ namespace deckard::file
 	}
 
 	export template<arithmetic T>
-	std::expected<std::vector<std::optional<T>>, std::string>
-	try_read_all_lines_as(fs::path path, std::string_view delimiter = "\n")
+	std::expected<std::vector<std::optional<T>>, std::string> try_read_all_lines_as(
+	  fs::path path, std::string_view delimiter = "\n")
 	{
 		return try_read_lines_as<T>(path, delimiter, true);
 	}
 
-	export std::expected<std::vector<std::optional<std::string>>, std::string>
-	try_read_lines(fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
+	export std::expected<std::vector<std::optional<std::string>>, std::string> try_read_lines(
+	  fs::path path, std::string_view delimiter = "\n", bool include_empty_lines = false)
 	{
 		using namespace deckard::string;
 
