@@ -97,15 +97,15 @@ namespace deckard::zstd
 		auto fmap = file::map(path1);
 		if (not fmap)
 		{
-			log::println("compress_file_to: could not map file '{}'", path1.string());
+			log::println("compress_file_to: could not map file '{}': {}", path1.string(), fmap.error());
 			return {};
 		}
 
 		std::vector<u8> compressed_data;
-		compressed_data.resize(bound(fmap.size));
+		compressed_data.resize(bound(fmap->size));
 
 		auto compressed_size =
-		  compress(std::span{fmap.raw_data(), fmap.size},
+		  compress(std::span{fmap->raw_data(), fmap->size},
 				   std::span{compressed_data.data(), compressed_data.size()},
 				   compression_level);
 
