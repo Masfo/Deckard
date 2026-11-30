@@ -508,17 +508,31 @@ namespace deckard
 		return {color.r, color.g, color.b, 255_u8};
 	}
 
-	export namespace colors
+
+	export namespace rgb_colors
 	{
-		export constexpr rgb<u8> black{0, 0, 0};
-		export constexpr rgb<u8> white{255, 255, 255};
-		export constexpr rgb<u8> red{255, 0, 0};
-		export constexpr rgb<u8> green{0, 255, 0};
-		export constexpr rgb<u8> blue{0, 0, 255};
-		export constexpr rgb<u8> yellow{255, 255, 0};
-		export constexpr rgb<u8> cyan{0, 255, 255};
-		export constexpr rgb<u8> magenta{255, 0, 255};
-	} // namespace colors
+		constexpr rgb<u8> black{0, 0, 0};
+		constexpr rgb<u8> white{255, 255, 255};
+		constexpr rgb<u8> red{255, 0, 0};
+		constexpr rgb<u8> green{0, 255, 0};
+		constexpr rgb<u8> blue{0, 0, 255};
+		constexpr rgb<u8> yellow{255, 255, 0};
+		constexpr rgb<u8> cyan{0, 255, 255};
+		constexpr rgb<u8> magenta{255, 0, 255};
+	} // namespace rgb_colors
+
+	export namespace rgba_colors
+	{
+		constexpr rgba<u8> transparent{0, 0, 0, 0};
+		constexpr rgba<u8> black{0, 0, 0, 255};
+		constexpr rgba<u8> white{255, 255, 255, 255};
+		constexpr rgba<u8> red{255, 0, 0, 255};
+		constexpr rgba<u8> green{0, 255, 0, 255};
+		constexpr rgba<u8> blue{0, 0, 255, 255};
+		constexpr rgba<u8> yellow{255, 255, 0, 255};
+		constexpr rgba<u8> cyan{0, 255, 255, 255};
+		constexpr rgba<u8> magenta{255, 0, 255, 255};
+	}; // namespace rgba_colors
 
 	u8 mix(u8 a, u8 b, f32 t)
 	{

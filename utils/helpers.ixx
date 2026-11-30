@@ -295,46 +295,6 @@ export namespace deckard
 
 	//
 
-	auto clock_now() { return std::chrono::steady_clock::now(); }
-
-	auto local_time()
-	{
-		const auto now         = std::chrono::system_clock::now();
-		const auto now_seconds = std::chrono::floor<std::chrono::seconds>(now);
-		const std::chrono::zoned_time local_now{std::chrono::current_zone(), now_seconds};
-		return std::format("{:%H:%M:%S}", local_now);
-	}
-
-		auto local_date()
-	{
-		std::chrono::zoned_time now{std::chrono::current_zone(), std::chrono::system_clock::now()};
-		return std::format("{:%Y-%m-%d}", now);
-	}
-
-	template<typename TimeType = std::chrono::milliseconds>
-	void clock_delta(std::string_view id, const decltype(clock_now()) start)
-	{
-		const auto duration = clock_now() - start;
-		const auto took     = std::chrono::duration<f64, TimeType::period>(duration).count();
-
-		if constexpr (is_debug_build)
-		{
-			if constexpr (std::is_same_v<TimeType, std::chrono::hours>)
-				log::println("{} took {:.6f} hrs", id, took);
-			else if constexpr (std::is_same_v<TimeType, std::chrono::minutes>)
-				log::println("{} took {:.6f} min", id, took);
-			else if constexpr (std::is_same_v<TimeType, std::chrono::seconds>)
-				log::println("{} took {:.6f} s", id, took);
-			else if constexpr (std::is_same_v<TimeType, std::chrono::milliseconds>)
-				log::println("{} took {} ms", id, (i64)(took));
-			else if constexpr (std::is_same_v<TimeType, std::chrono::microseconds>)
-				log::println("{} took {} us", id, (i64)(took));
-			else if constexpr (std::is_same_v<TimeType, std::chrono::nanoseconds>)
-				log::println("{} took {} ns", id, (i64)(took));
-			else
-				log::println("{} took {} (unknown) ", id, (i64)(took));
-		}
-	}
 
 	// to_hex
 	struct HexOption
@@ -685,6 +645,55 @@ export namespace deckard
 		return std::span<const std::byte>(first, first + static_cast<size_t>(len));
 	}
 
+	/*
+	 * ██████   ██████   █    █   ██████          ████    █    █   █████          █████     ████    ██████   ██████
+	 *   ██       ██     ██  ██   █              █    █   ██   █   █    █         █    █   █    █     ██     █
+	 *   ██       ██     █ ██ █   ████           ██████   █ █  █   █    █         █    █   ██████     ██     ████
+	 *   ██       ██     █    █   █              █    █   █  █ █   █    █         █    █   █    █     ██     █
+	 *   ██     ██████   █    █   ██████         █    █   █   ██   █████          █████    █    █     ██     ██████
+	 */
+
+	auto clock_now() { return std::chrono::steady_clock::now(); }
+
+	auto local_time()
+	{
+		const auto                    now         = std::chrono::system_clock::now();
+		const auto                    now_seconds = std::chrono::floor<std::chrono::seconds>(now);
+		const std::chrono::zoned_time local_now{std::chrono::current_zone(), now_seconds};
+		return std::format("{:%H:%M:%S}", local_now);
+	}
+
+	auto local_date()
+	{
+		std::chrono::zoned_time now{std::chrono::current_zone(), std::chrono::system_clock::now()};
+		return std::format("{:%Y-%m-%d}", now);
+	}
+
+	template<typename TimeType = std::chrono::milliseconds>
+	void clock_delta(std::string_view id, const decltype(clock_now()) start)
+	{
+		const auto duration = clock_now() - start;
+		const auto took     = std::chrono::duration<f64, TimeType::period>(duration).count();
+
+		if constexpr (is_debug_build)
+		{
+			if constexpr (std::is_same_v<TimeType, std::chrono::hours>)
+				log::println("{} took {:.6f} hrs", id, took);
+			else if constexpr (std::is_same_v<TimeType, std::chrono::minutes>)
+				log::println("{} took {:.6f} min", id, took);
+			else if constexpr (std::is_same_v<TimeType, std::chrono::seconds>)
+				log::println("{} took {:.6f} s", id, took);
+			else if constexpr (std::is_same_v<TimeType, std::chrono::milliseconds>)
+				log::println("{} took {} ms", id, (i64)(took));
+			else if constexpr (std::is_same_v<TimeType, std::chrono::microseconds>)
+				log::println("{} took {} us", id, (i64)(took));
+			else if constexpr (std::is_same_v<TimeType, std::chrono::nanoseconds>)
+				log::println("{} took {} ns", id, (i64)(took));
+			else
+				log::println("{} took {} (unknown) ", id, (i64)(took));
+		}
+	}
+
 	// epoch
 	template<typename T = std::chrono::seconds>
 	auto epoch() -> decltype(std::chrono::duration_cast<T>(std::chrono::system_clock::now().time_since_epoch()).count())
@@ -737,6 +746,9 @@ export namespace deckard
 		return std::ranges::contains(container, element);
 	}
 
+
+
+
 	// make_array
 	template<class... Ts>
 	constexpr std::array<typename std::decay<typename std::common_type<Ts...>::type>::type, sizeof...(Ts)> make_array(
@@ -777,11 +789,6 @@ export namespace deckard
 			return try_to_number<I>(value).value_or(neutral);
 	}
 
-
-
-
-
-
 	// ##############################################################################
 	// sum ##########################################################################
 	template<arithmetic A, arithmetic... Args>
@@ -802,7 +809,8 @@ export namespace deckard
 			 and (not maybe_like<std::ranges::range_value_t<Container>> or not std::same_as<Projection, std::identity>)
 	auto sum(const Container& container, Projection projection = {})
 	{
-		using ValueType = std::remove_cvref_t<std::invoke_result_t<Projection&, std::ranges::range_reference_t<const Container>>>;
+		using ValueType
+		  = std::remove_cvref_t<std::invoke_result_t<Projection&, std::ranges::range_reference_t<const Container>>>;
 		static_assert(can_sum_v<ValueType, ValueType>, "Cannot sum projected types on this container");
 
 		return std::ranges::fold_left(container | std::views::transform(projection), ValueType{}, std::plus<>{});
@@ -826,9 +834,9 @@ export namespace deckard
 	[[nodiscard]] constexpr auto sum(const Container& container, Projection projection = {}) -> I
 	{
 		return std::ranges::fold_left(
-		  container | std::views::transform(projection), I{}, [](I acc, const auto& value) -> I {
-			  return static_cast<I>(acc + operand<I>(value, I{0}));
-		  });
+		  container | std::views::transform(projection),
+		  I{},
+		  [](I acc, const auto& value) -> I { return static_cast<I>(acc + operand<I>(value, I{0})); });
 	}
 
 	// ##############################################################################
@@ -850,7 +858,8 @@ export namespace deckard
 			 and (not maybe_like<std::ranges::range_value_t<Container>> or not std::same_as<Projection, std::identity>)
 	auto subtract(const Container& container, Projection projection = {})
 	{
-		using ValueType = std::remove_cvref_t<std::invoke_result_t<Projection&, std::ranges::range_reference_t<const Container>>>;
+		using ValueType
+		  = std::remove_cvref_t<std::invoke_result_t<Projection&, std::ranges::range_reference_t<const Container>>>;
 		static_assert(can_subtract_v<ValueType, ValueType>, "Cannot subtract projected types on this container");
 
 		return std::ranges::fold_left(container | std::views::transform(projection), ValueType{}, std::minus<>{});
@@ -859,15 +868,14 @@ export namespace deckard
 	template<std::ranges::input_range Container>
 	requires maybe_like<std::ranges::range_value_t<Container>>
 			 and std::integral<maybe_value_t<std::ranges::range_value_t<Container>>>
-	[[nodiscard]] constexpr auto subtract(const Container& container)
-	  -> maybe_value_t<std::ranges::range_value_t<Container>>
+	[[nodiscard]] constexpr auto subtract(const Container& container) -> maybe_value_t<std::ranges::range_value_t<Container>>
 	{
 		using ValueType = std::remove_cvref_t<std::ranges::range_value_t<Container>>;
 		using T         = maybe_value_t<ValueType>;
 
 		return std::ranges::fold_left_first(
-		  container | std::views::transform([](const ValueType& value) { return operand<T>(value, T{0}); }),
-		  [](T acc, T v) -> T { return static_cast<T>(acc - v); })
+				 container | std::views::transform([](const ValueType& value) { return operand<T>(value, T{0}); }),
+				 [](T acc, T v) -> T { return static_cast<T>(acc - v); })
 		  .value_or(T{});
 	}
 
@@ -877,9 +885,9 @@ export namespace deckard
 	[[nodiscard]] constexpr auto subtract(const Container& container, Projection projection = {}) -> I
 	{
 		return std::ranges::fold_left_first(
-			container | std::views::transform(projection)
-			  | std::views::transform([](const auto& value) { return operand<I>(value, I{0}); }),
-			[](I acc, I value) -> I { return static_cast<I>(acc - value); })
+				 container | std::views::transform(projection)
+				   | std::views::transform([](const auto& value) { return operand<I>(value, I{0}); }),
+				 [](I acc, I value) -> I { return static_cast<I>(acc - value); })
 		  .value_or(I{});
 	}
 
@@ -902,7 +910,8 @@ export namespace deckard
 			 and (not maybe_like<std::ranges::range_value_t<Container>> or not std::same_as<Projection, std::identity>)
 	auto product(const Container& container, Projection projection = {})
 	{
-		using ValueType = std::remove_cvref_t<std::invoke_result_t<Projection&, std::ranges::range_reference_t<const Container>>>;
+		using ValueType
+		  = std::remove_cvref_t<std::invoke_result_t<Projection&, std::ranges::range_reference_t<const Container>>>;
 		static_assert(can_multiply_v<ValueType, ValueType>, "Cannot multiply projected types on this container");
 
 		return std::ranges::fold_left(container | std::views::transform(projection), ValueType{1}, std::multiplies<>{});
@@ -911,8 +920,7 @@ export namespace deckard
 	template<std::ranges::input_range Container>
 	requires maybe_like<std::ranges::range_value_t<Container>>
 			 and std::integral<maybe_value_t<std::ranges::range_value_t<Container>>>
-	[[nodiscard]] constexpr auto product(const Container& container)
-	  -> maybe_value_t<std::ranges::range_value_t<Container>>
+	[[nodiscard]] constexpr auto product(const Container& container) -> maybe_value_t<std::ranges::range_value_t<Container>>
 	{
 		using ValueType = std::remove_cvref_t<std::ranges::range_value_t<Container>>;
 		using T         = maybe_value_t<ValueType>;
@@ -930,11 +938,10 @@ export namespace deckard
 	{
 		return std::ranges::fold_left(
 		  container | std::views::transform(projection)
-			  | std::views::transform([](const auto& value) { return operand<I>(value, I{1}); }),
+			| std::views::transform([](const auto& value) { return operand<I>(value, I{1}); }),
 		  I{1},
 		  [](I acc, I v) -> I { return static_cast<I>(acc * v); });
 	}
-
 
 	// ##############################################################################
 	// compare ######################################################################
@@ -1442,7 +1449,6 @@ export namespace deckard
 			return val;
 		}
 	}
-
 
 	template<arithmetic T>
 	auto to_number(std::string_view input, [[maybe_unused]] int base) -> T
