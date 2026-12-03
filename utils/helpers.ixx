@@ -746,9 +746,6 @@ export namespace deckard
 		return std::ranges::contains(container, element);
 	}
 
-
-
-
 	// make_array
 	template<class... Ts>
 	constexpr std::array<typename std::decay<typename std::common_type<Ts...>::type>::type, sizeof...(Ts)> make_array(
@@ -1256,22 +1253,22 @@ export namespace deckard
 	}
 
 	template<typename T>
-	auto combinations(std::span<T> span, u64 count = 0) -> std::vector<std::vector<T>>
+	auto combinations_collect(std::span<T> span, u64 count = 0) -> std::vector<std::vector<T>>
 	{
 		return combinations_util(span, count);
 	}
 
 	template<non_string_container T>
-	auto combinations(const T& container, u64 count = 0) -> std::vector<std::vector<typename T::value_type>>
+	auto combinations_collect(const T& container, u64 count = 0) -> std::vector<std::vector<typename T::value_type>>
 	{
 		std::vector<typename T::value_type> vec(container.begin(), container.end());
 		return combinations_util(std::span{vec}, count);
 	}
 
-	auto combinations(std::string_view str, u64 count = 0) -> std::vector<std::string>
+	auto combinations_collect(std::string_view str, u64 count = 0) -> std::vector<std::string>
 	{
 		std::vector<char> vec(str.begin(), str.end());
-		auto              result = combinations(std::span<char>(vec.data(), vec.size()), count);
+		auto              result = combinations_collect(std::span<char>(vec.data(), vec.size()), count);
 
 		std::vector<std::string> strings;
 		for (const auto& perm : result)
@@ -1280,6 +1277,64 @@ export namespace deckard
 
 		return strings;
 	}
+
+	template<typename T>
+	auto combinations_generator_util(std::span<const T> span, u64 remaining, u64 start, std::vector<T>& current)
+		-> std::generator<std::vector<T>>
+	{
+		if (remaining == 0)
+		{
+			co_yield current;
+			co_return;
+		}
+		if (remaining > span.size() - start)
+			co_return;
+
+		for (u64 i = start; i <= span.size() - remaining; ++i)
+		{
+			current.push_back(span[i]);
+			for (auto combination : combinations_generator_util(span, remaining - 1, i + 1, current))
+				co_yield combination;
+			current.pop_back();
+		}
+	}
+
+	template<typename T>
+	auto combinations(std::span<T> span, u64 count = 0)
+		-> std::generator<std::vector<std::remove_cv_t<T>>>
+	{
+		using value_type = std::remove_cv_t<T>;
+		std::vector<value_type> values(span.begin(), span.end());
+		std::ranges::sort(values);
+
+		if (count == 0)
+			count = values.size();
+		if (count > values.size())
+			co_return;
+
+		std::vector<value_type> current;
+		current.reserve(count);
+		for (auto combination : combinations_generator_util(std::span<const value_type>{values}, count, 0, current))
+			co_yield combination;
+	}
+
+	template<non_string_container T>
+	auto combinations(const T& container, u64 count = 0)
+		-> std::generator<std::vector<typename T::value_type>>
+	{
+		std::vector<typename T::value_type> values(container.begin(), container.end());
+		for (auto combination : combinations(std::span{values}, count))
+			co_yield combination;
+	}
+
+	auto combinations(std::string_view str, u64 count = 0) -> std::generator<std::string>
+	{
+		std::vector<char> values(str.begin(), str.end());
+		for (const auto& combination : combinations(std::span{values}, count))
+			co_yield std::string(combination.begin(), combination.end());
+	}
+
+
 
 	// ##############################################################################
 
@@ -1530,6 +1585,82 @@ export namespace deckard
 		return result;
 	}
 
+	namespace detail
+	{
+		template<std::unsigned_integral T>
+		[[nodiscard]] constexpr T pow10(std::size_t n) noexcept
+		{
+			T result{1};
+			while (n--)
+				result *= 10;
+			return result;
+		}
+
+		template<std::unsigned_integral T>
+		[[nodiscard]] constexpr std::size_t digit_count(T value) noexcept
+		{
+			std::size_t count{1};
+			while (value >= 10)
+			{
+				value /= 10;
+				++count;
+			}
+			return count;
+		}
+
+		template<std::unsigned_integral U>
+		[[nodiscard]] constexpr U head_unsigned(U value, std::size_t count) noexcept
+		{
+			const auto digits = digit_count(value);
+			if (count >= digits)
+				return value;
+			if (count == 0)
+				return 0;
+			return value / pow10<U>(digits - count);
+		}
+
+		template<std::unsigned_integral U>
+		[[nodiscard]] constexpr U tail_unsigned(U value, std::size_t count) noexcept
+		{
+			if (count >= digit_count(value))
+				return value;
+			if (count == 0)
+				return 0;
+			return value % pow10<U>(count);
+		}
+
+		// Applies `op` to |value| and restores the sign. Safe for INT_MIN.
+		template<std::integral T, typename F>
+		[[nodiscard]] constexpr T with_magnitude(T value, F&& op) noexcept
+		{
+			using U = std::make_unsigned_t<T>;
+
+			if constexpr (std::is_signed_v<T>)
+			{
+				if (value < 0)
+				{
+					const U magnitude = U{0} - static_cast<U>(value);
+					return static_cast<T>(U{0} - op(magnitude));
+				}
+			}
+			return static_cast<T>(op(static_cast<U>(value)));
+		}
+	} // namespace detail
+
+	template<std::integral T>
+	requires(not std::same_as<T, bool>)
+	[[nodiscard]] constexpr T head(T value, std::size_t count) noexcept
+	{
+		return detail::with_magnitude(value, [count](auto m) { return detail::head_unsigned(m, count); });
+	}
+
+	template<std::integral T>
+	requires(not std::same_as<T, bool>)
+	[[nodiscard]] constexpr T tail(T value, std::size_t count) noexcept
+	{
+		return detail::with_magnitude(value, [count](auto m) { return detail::tail_unsigned(m, count); });
+	}
+
 	// head, from index
 	template<ContainerResize T>
 	auto head(const T& container, size_t count)
@@ -1552,21 +1683,19 @@ export namespace deckard
 	}
 
 	template<size_t COUNT, typename T, size_t S>
-	auto head(const std::array<T, S>& container)
+	[[nodiscard]] constexpr auto head(const std::array<T, S>& container)
 	{
 		static_assert(COUNT <= S, "Can't head longer than container");
 
-
-		std::array<T, COUNT> result{};
-		std::ranges::copy_n(container.begin(), COUNT, result.begin());
-		return result;
+		return [&]<size_t... I>(std::index_sequence<I...>)
+		{ return std::array<T, COUNT>{container[I]...}; }(std::make_index_sequence<COUNT>{});
 	}
 
 	template<size_t COUNT, ContainerResize T>
 	auto head(const T& container)
 	{
-		assert::check(container.size() > 0, "Container must have 1 or more elements");
-		return container[0];
+		assert::check(container.size() >= COUNT, "Container must have 1 or more elements");
+		return std::span{container}.template first<COUNT>();
 	}
 
 	// tail, from end

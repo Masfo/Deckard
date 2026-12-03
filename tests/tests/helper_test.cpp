@@ -820,6 +820,17 @@ TEST_CASE("helpers", "[helpers]")
 		CHECK(head(input, 0).empty());
 	}
 
+	SECTION("head/tail integers") 
+	{ 
+		CHECK(head(123'456, 3) == 123);
+		CHECK(head(-123'456, 3) == -123);
+		
+		CHECK(tail(123'456, 3) == 456);
+		CHECK(tail(-123'456, 3) == -456);
+
+
+	}
+
 	SECTION("head-array")
 	{
 		std::array<u32, 8> input{10, 20, 30, 40, 50, 60, 70, 80};
@@ -1480,21 +1491,21 @@ TEST_CASE("helpers", "[helpers]")
 		}
 	}
 
-	SECTION("combinations/dynamic")
+	SECTION("combinations_collect/dynamic")
 	{
 		{
-			const auto dyna = combinations("ABCD"sv, 2);
+			const auto dyna = combinations_collect("ABCD"sv, 2);
 			CHECK(dyna.size() == 6);
 		}
 		{
 			const std::array<std::string, 3> names{"Alice", "Bob", "Eve"};
-			const auto                       dyna = combinations(names, 3);
+			const auto                       dyna = combinations_collect(names, 3);
 			CHECK(dyna.size() == 1);
 		}
 
 		{
 			const std::array<std::string, 4> names{"Alice", "Bob", "Eve", "David"};
-			const auto                       dyna = combinations(names, 3);
+			const auto                       dyna = combinations_collect(names, 3);
 
 			CHECK(dyna.size() == 4);
 			CHECK(dyna[0] == make_vector("Alice"s, "Bob"s, "David"s));
@@ -1504,6 +1515,31 @@ TEST_CASE("helpers", "[helpers]")
 		}
 	}
 
+	SECTION("combinations/generator")
+	{
+		std::vector<std::string> results;
+		for (const auto& combination : combinations("DCBA"sv, 2))
+			results.push_back(combination);
+
+		CHECK(results.size() == 6);
+		CHECK(results[0] == "AB");
+		CHECK(results[1] == "AC");
+		CHECK(results[2] == "AD");
+		CHECK(results[3] == "BC");
+		CHECK(results[4] == "BD");
+		CHECK(results[5] == "CD");
+
+		const std::array<int, 3> numbers{3, 1, 2};
+		std::vector<std::vector<int>> number_results;
+		for (const auto& combination : combinations(numbers, 2))
+			number_results.push_back(combination);
+
+		CHECK(number_results.size() == 3);
+		CHECK((number_results[0] == std::vector{1, 2}));
+		CHECK((number_results[1] == std::vector{1, 3}));
+		CHECK((number_results[2] == std::vector{2, 3}));
+	}
+
 	SECTION("5 elements on combinations/permutations/unique_permutations")
 	{
 		const std::array<std::string, 5> names{"Alice", "Bob", "Eve", "David", "Carl"};
@@ -1511,27 +1547,27 @@ TEST_CASE("helpers", "[helpers]")
 		u32 count = 1;
 		CHECK(permutations(names, count).size() == 5);
 		CHECK(unique_permutations(names, count).size() == 5);
-		CHECK(combinations(names, count).size() == 5);
+		CHECK(combinations_collect(names, count).size() == 5);
 
 		count = 2;
 		CHECK(permutations(names, count).size() == 20);
 		CHECK(unique_permutations(names, count).size() == 20);
-		CHECK(combinations(names, count).size() == 10);
+		CHECK(combinations_collect(names, count).size() == 10);
 
 		count = 3;
 		CHECK(permutations(names, count).size() == 60);
 		CHECK(unique_permutations(names, count).size() == 60);
-		CHECK(combinations(names, count).size() == 10);
+		CHECK(combinations_collect(names, count).size() == 10);
 
 		count = 4;
 		CHECK(permutations(names, count).size() == 120);
 		CHECK(unique_permutations(names, count).size() == 120);
-		CHECK(combinations(names, count).size() == 5);
+		CHECK(combinations_collect(names, count).size() == 5);
 
 		count = 5;
 		CHECK(permutations(names, count).size() == 120);
 		CHECK(unique_permutations(names, count).size() == 120);
-		CHECK(combinations(names, count).size() == 1);
+		CHECK(combinations_collect(names, count).size() == 1);
 	}
 
 
@@ -1542,27 +1578,27 @@ TEST_CASE("helpers", "[helpers]")
 		u32 count = 1;
 		CHECK(permutations(names, count).size() == 4);
 		CHECK(unique_permutations(names, count).size() == 3);
-		CHECK(combinations(names, count).size() == 4);
+		CHECK(combinations_collect(names, count).size() == 4);
 
 		count = 2;
 		CHECK(permutations(names, count).size() == 12);
 		CHECK(unique_permutations(names, count).size() == 7);
-		CHECK(combinations(names, count).size() == 6);
+		CHECK(combinations_collect(names, count).size() == 6);
 
 		count = 3;
 		CHECK(permutations(names, count).size() == 24);
 		CHECK(unique_permutations(names, count).size() == 12);
-		CHECK(combinations(names, count).size() == 4);
+		CHECK(combinations_collect(names, count).size() == 4);
 
 		count = 4;
 		CHECK(permutations(names, count).size() == 24);
 		CHECK(unique_permutations(names, count).size() == 12);
-		CHECK(combinations(names, count).size() == 1);
+		CHECK(combinations_collect(names, count).size() == 1);
 
 		count = 5;
 		CHECK(permutations(names, count).size() == 0);
 		CHECK(unique_permutations(names, count).size() == 0);
-		CHECK(combinations(names, count).size() == 0);
+		CHECK(combinations_collect(names, count).size() == 0);
 	}
 
 

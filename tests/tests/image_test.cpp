@@ -619,3 +619,35 @@ TEST_CASE("image", "[image]")
 		CHECK(img[0, 1] == deckard::rgba<u8>{10, 20, 30, 40});
 	}
 }
+
+TEST_CASE("qoi index starts as transparent black", "[image][qoi]")
+{
+	using namespace deckard;
+
+	SECTION("decoder treats an unset index entry as transparent black")
+	{
+		// 1x1 RGBA image whose only pixel is QOI_OP_INDEX 0, followed by the end marker.
+		// A conforming decoder starts with a zeroed (transparent) index.
+		const std::array<u8, 14 + 1 + 8> stream{
+		  'q', 'o', 'i', 'f', 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 0x00, 0, 0, 0, 0, 0, 0, 0, 1};
+
+		auto result = image::decode_qoi<image_rgba>(stream);
+		REQUIRE(result.has_value());
+		CHECK(result->at(0, 0) == rgba<u8>{0, 0, 0, 0});
+	}
+
+	SECTION("encoder does not use an unseen index entry for opaque black")
+	{
+		image_rgb img(2, 1);
+		img[0, 0] = rgb<u8>{255, 0, 0};
+		img[1, 0] = rgb<u8>{0, 0, 0};
+
+		auto encoded = image::encode_qoi(img);
+		REQUIRE(encoded.has_value());
+		const auto& bytes = *encoded;
+		REQUIRE(bytes.size() > 18);
+		CHECK(bytes[14] == 0xFE); // red: QOI_OP_RGB
+		CHECK(bytes[18] == 0xFE); // black: explicit QOI_OP_RGB, not QOI_OP_INDEX 53
+	}
+}
+
