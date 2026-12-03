@@ -267,7 +267,7 @@ set(DECKARD_MODULES
 		utils/lru.ixx
 		utils/random.ixx
 		utils/ringbuffer.ixx
-		utils/scope_exit.ixx
+		utils/defer.ixx
 		utils/serializer.ixx
 		utils/sha.ixx
 		utils/smallbufferobject.ixx

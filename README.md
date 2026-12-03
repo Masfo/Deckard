@@ -94,6 +94,10 @@ target_link_libraries(${CMAKE_PROJECT_NAME} Deckard)
 
 	f[f.size()-1] = 0x01;
 	```
+  - **File operations**
+	`file::map(path)` returns an `std::expected` containing the mapped view or an error. `file::read_chunks`, `file::map(options)`, and `file::writer` yield an `std::expected` for each result; check each result before using it. Mapped chunks and writer values are reference wrappers valid only while the generator is suspended at that result, and chunk buffers must not be retained after advancing the generator.
+
+	The writer yields finalization errors when iteration completes. If stopping early, call `writer_view::close()` and check its result before abandoning the generator. Otherwise cleanup still runs, but failures are reported through debug output instead of being returned.
   - **Base64**
 	```cpp
 	import deckard.base64;

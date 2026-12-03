@@ -56,7 +56,7 @@ export import deckard.platform;
 export import deckard.random;
 export import deckard.ringbuffer;
 export import deckard.sbo;
-export import deckard.scope_exit;
+export import deckard.defer;
 export import deckard.serializer;
 export import deckard.sha;
 export import deckard.stringhelper;
