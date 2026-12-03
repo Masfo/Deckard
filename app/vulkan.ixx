@@ -24,7 +24,7 @@ import deckard.matrix;
 import deckard.colors;
 import deckard.debug;
 import deckard.assert;
-import deckard.scope_exit;
+import deckard.defer;
 import deckard.image;
 
 #ifndef _DEBUG
@@ -968,7 +968,7 @@ namespace deckard::vulkan
 			}
 
 			m_screenshot_buffer = &m_screenshot_readback;
-			scope_exit reset_screenshot_buffer{[this] { m_screenshot_buffer = nullptr; }};
+			defer reset_screenshot_buffer{[this] { m_screenshot_buffer = nullptr; }};
 
 			const u32 frame_index             = m_currentframe;
 			const u64 previous_timeline_value = m_timeline_counter;
@@ -2232,7 +2232,7 @@ namespace deckard::vulkan
 			VkCommandBuffer command_buffer{VK_NULL_HANDLE};
 			VkFence         fence{VK_NULL_HANDLE};
 
-			scope_exit guard{[&]
+			defer guard{[&]
 							 {
 								 if (fence != VK_NULL_HANDLE)
 									 vkDestroyFence(m_device, fence, nullptr);
@@ -2400,7 +2400,7 @@ namespace deckard::vulkan
 			auto texture = register_texture(uploaded);
 			if (not texture)
 				return std::unexpected(std::move(texture.error()));
-			guard.release();
+			guard.cancel();
 			return texture;
 		}
 
