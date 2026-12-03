@@ -15,7 +15,7 @@ import deckard.assert;
 import deckard.types;
 import deckard.debug;
 import deckard.helpers;
-import deckard.scope_exit;
+import deckard.defer;
 import deckard.platform;
 import deckard.cpuid;
 
@@ -34,7 +34,7 @@ namespace deckard::system
 
 		HKEY hKey{};
 
-		scope_exit _([&] { RegCloseKey(hKey); });
+		defer _([&] { RegCloseKey(hKey); });
 
 		auto dwError = RegOpenKeyExA(computer, key.data(), 0u, (REGSAM)KEY_READ | KEY_WOW64_64KEY, &hKey);
 		if (dwError != ERROR_SUCCESS)
