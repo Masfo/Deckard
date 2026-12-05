@@ -1419,7 +1419,7 @@ TEST_CASE("helpers", "[helpers]")
 	SECTION("permutations/dynamic")
 	{
 		{
-			const auto dyna = permutations("ABC"sv, 2);
+			const auto dyna = permutations_collect("ABC"sv, 2);
 
 			CHECK(dyna.size() == 6);
 			CHECK(dyna[0] == "AB"s);
@@ -1428,20 +1428,25 @@ TEST_CASE("helpers", "[helpers]")
 			CHECK(dyna[3] == "BC"s);
 			CHECK(dyna[4] == "CA"s);
 			CHECK(dyna[5] == "CB"s);
+
+			std::vector<std::string> generated;
+			for (const auto& permutation : permutations("ABC"sv, 2))
+				generated.push_back(permutation);
+			CHECK(generated == dyna);
 		}
 		{
-			const auto dyna = permutations("ABCD"sv, 3);
+			const auto dyna = permutations_collect("ABCD"sv, 3);
 			CHECK(dyna.size() == 24);
 		}
 
 		{
-			const auto dyna = permutations("ABCDA"sv, 3);
+			const auto dyna = permutations_collect("ABCDA"sv, 3);
 			CHECK(dyna.size() == 60);
 		}
 
 		{
 			const std::array<std::string, 3> names{"Alice", "Bob", "Eve"};
-			const auto                       dyna = permutations(names, 2);
+			const auto                       dyna = permutations_collect(names, 2);
 			CHECK(dyna.size() == 6);
 			CHECK(dyna[0] == make_vector("Alice"s, "Bob"s));
 			CHECK(dyna[1] == make_vector("Alice"s, "Eve"s));
@@ -1449,6 +1454,16 @@ TEST_CASE("helpers", "[helpers]")
 			CHECK(dyna[3] == make_vector("Bob"s, "Eve"s));
 			CHECK(dyna[4] == make_vector("Eve"s, "Alice"s));
 			CHECK(dyna[5] == make_vector("Eve"s, "Bob"s));
+
+			std::vector<std::vector<std::string>> generated;
+			for (const auto& permutation : permutations(names, 2))
+				generated.push_back(permutation);
+			CHECK(generated == dyna);
+
+			generated.clear();
+			for (const auto& permutation : permutations(std::span<const std::string>{names}, 2))
+				generated.push_back(permutation);
+			CHECK(generated == dyna);
 		}
 	}
 
@@ -1540,32 +1555,81 @@ TEST_CASE("helpers", "[helpers]")
 		CHECK((number_results[2] == std::vector{2, 3}));
 	}
 
+	SECTION("cartesian_product/generator")
+	{
+		const std::array<int, 3> values{1, 2, 3};
+		const std::span<const int> input{values};
+		const std::vector<std::array<int, 1>> expected_single{{1}, {2}, {3}};
+		std::vector<std::array<int, 1>> generated_single;
+		for (const auto& product : cartesian_product<1>(input))
+			generated_single.push_back(product);
+		CHECK(generated_single == expected_single);
+		CHECK(cartesian_product_collect<1>(input) == expected_single);
+
+		const std::vector<std::array<int, 2>> expected_pairs{
+			{1, 1}, {1, 2}, {1, 3}, {2, 1}, {2, 2}, {2, 3}, {3, 1}, {3, 2}, {3, 3}};
+		std::vector<std::array<int, 2>> generated_pairs;
+		for (const auto& product : cartesian_product<2>(input))
+			generated_pairs.push_back(product);
+		CHECK(generated_pairs == expected_pairs);
+		CHECK(cartesian_product_collect<2>(input) == expected_pairs);
+
+		const std::vector<std::array<int, 3>> expected{
+			{1, 1, 1}, {1, 1, 2}, {1, 1, 3}, {1, 2, 1}, {1, 2, 2}, {1, 2, 3}, {1, 3, 1}, {1, 3, 2}, {1, 3, 3},
+			{2, 1, 1}, {2, 1, 2}, {2, 1, 3}, {2, 2, 1}, {2, 2, 2}, {2, 2, 3}, {2, 3, 1}, {2, 3, 2}, {2, 3, 3},
+			{3, 1, 1}, {3, 1, 2}, {3, 1, 3}, {3, 2, 1}, {3, 2, 2}, {3, 2, 3}, {3, 3, 1}, {3, 3, 2}, {3, 3, 3}};
+
+		std::vector<std::array<int, 3>> generated;
+		for (const auto& product : cartesian_product<3>(input))
+			generated.push_back(product);
+
+		CHECK(generated == expected);
+		CHECK(cartesian_product_collect<3>(input) == expected);
+
+		const std::vector<std::array<int, 0>> expected_zero{std::array<int, 0>{}};
+		CHECK(cartesian_product_collect<0>(input) == expected_zero);
+
+		const std::span<const int> empty_input;
+		CHECK(cartesian_product_collect<2>(empty_input).empty());
+		CHECK(cartesian_product_collect<0>(empty_input) == expected_zero);
+
+		std::vector<std::vector<int>> dynamic_pairs;
+		for (const auto& product : cartesian_product(input, 2))
+			dynamic_pairs.push_back(product);
+		const std::vector<std::vector<int>> expected_dynamic_pairs{
+			{1, 1}, {1, 2}, {1, 3}, {2, 1}, {2, 2}, {2, 3}, {3, 1}, {3, 2}, {3, 3}};
+		CHECK(dynamic_pairs == expected_dynamic_pairs);
+		CHECK(cartesian_product_collect(input, 2) == dynamic_pairs);
+		const std::vector<std::vector<int>> expected_empty_product{{}};
+		CHECK(cartesian_product_collect(input, 0) == expected_empty_product);
+	}
+
 	SECTION("5 elements on combinations/permutations/unique_permutations")
 	{
 		const std::array<std::string, 5> names{"Alice", "Bob", "Eve", "David", "Carl"};
 
 		u32 count = 1;
-		CHECK(permutations(names, count).size() == 5);
+		CHECK(permutations_collect(names, count).size() == 5);
 		CHECK(unique_permutations(names, count).size() == 5);
 		CHECK(combinations_collect(names, count).size() == 5);
 
 		count = 2;
-		CHECK(permutations(names, count).size() == 20);
+		CHECK(permutations_collect(names, count).size() == 20);
 		CHECK(unique_permutations(names, count).size() == 20);
 		CHECK(combinations_collect(names, count).size() == 10);
 
 		count = 3;
-		CHECK(permutations(names, count).size() == 60);
+		CHECK(permutations_collect(names, count).size() == 60);
 		CHECK(unique_permutations(names, count).size() == 60);
 		CHECK(combinations_collect(names, count).size() == 10);
 
 		count = 4;
-		CHECK(permutations(names, count).size() == 120);
+		CHECK(permutations_collect(names, count).size() == 120);
 		CHECK(unique_permutations(names, count).size() == 120);
 		CHECK(combinations_collect(names, count).size() == 5);
 
 		count = 5;
-		CHECK(permutations(names, count).size() == 120);
+		CHECK(permutations_collect(names, count).size() == 120);
 		CHECK(unique_permutations(names, count).size() == 120);
 		CHECK(combinations_collect(names, count).size() == 1);
 	}
@@ -1576,27 +1640,27 @@ TEST_CASE("helpers", "[helpers]")
 		const std::array<std::string, 4> names{"Alice", "Bob", "Alice", "Eve"};
 
 		u32 count = 1;
-		CHECK(permutations(names, count).size() == 4);
+		CHECK(permutations_collect(names, count).size() == 4);
 		CHECK(unique_permutations(names, count).size() == 3);
 		CHECK(combinations_collect(names, count).size() == 4);
 
 		count = 2;
-		CHECK(permutations(names, count).size() == 12);
+		CHECK(permutations_collect(names, count).size() == 12);
 		CHECK(unique_permutations(names, count).size() == 7);
 		CHECK(combinations_collect(names, count).size() == 6);
 
 		count = 3;
-		CHECK(permutations(names, count).size() == 24);
+		CHECK(permutations_collect(names, count).size() == 24);
 		CHECK(unique_permutations(names, count).size() == 12);
 		CHECK(combinations_collect(names, count).size() == 4);
 
 		count = 4;
-		CHECK(permutations(names, count).size() == 24);
+		CHECK(permutations_collect(names, count).size() == 24);
 		CHECK(unique_permutations(names, count).size() == 12);
 		CHECK(combinations_collect(names, count).size() == 1);
 
 		count = 5;
-		CHECK(permutations(names, count).size() == 0);
+		CHECK(permutations_collect(names, count).size() == 0);
 		CHECK(unique_permutations(names, count).size() == 0);
 		CHECK(combinations_collect(names, count).size() == 0);
 	}

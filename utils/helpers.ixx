@@ -1163,22 +1163,69 @@ export namespace deckard
 	}
 
 	template<typename T>
-	auto permutations(std::span<T> span, std::size_t count) -> std::vector<std::vector<T>>
+	auto permutations_generator_util(
+		std::span<const T> span, u64 remaining, std::vector<u8>& used, std::vector<T>& current)
+		-> std::generator<std::vector<T>>
+	{
+		if (remaining == 0)
+		{
+			co_yield current;
+			co_return;
+		}
+
+		for (u64 i = 0; i < span.size(); ++i)
+		{
+			if (used[i])
+				continue;
+
+			current.push_back(span[i]);
+			used[i] = 1;
+			for (auto permutation : permutations_generator_util(span, remaining - 1, used, current))
+				co_yield permutation;
+			used[i] = 0;
+			current.pop_back();
+		}
+	}
+
+	template<typename T>
+	auto permutations_values_generator_util(std::vector<T> values, u64 count) -> std::generator<std::vector<T>>
+	{
+		std::ranges::sort(values);
+		if (count == 0)
+			count = values.size();
+		if (count > values.size())
+			co_return;
+
+		std::vector<u8> used(values.size(), 0);
+		std::vector<T> current;
+		current.reserve(count);
+		for (auto permutation : permutations_generator_util(std::span<const T>{values}, count, used, current))
+			co_yield permutation;
+	}
+
+	auto permutations_string_generator_util(std::vector<char> values, u64 count) -> std::generator<std::string>
+	{
+		for (const auto& permutation : permutations_values_generator_util(std::move(values), count))
+			co_yield std::string(permutation.begin(), permutation.end());
+	}
+
+	template<typename T>
+	auto permutations_collect(std::span<T> span, std::size_t count) -> std::vector<std::vector<T>>
 	{
 		return unique_permutation_util(span, count, false);
 	}
 
 	template<basic_container T>
-	auto permutations(const T& container, size_t count = 0) -> std::vector<std::vector<typename T::value_type>>
+	auto permutations_collect(const T& container, size_t count = 0) -> std::vector<std::vector<typename T::value_type>>
 	{
 		std::vector<typename T::value_type> vec(container.begin(), container.end());
 		return unique_permutation_util(std::span{vec}, count, false);
 	}
 
-	auto permutations(std::string_view str, std::size_t count = 0) -> std::vector<std::string>
+	auto permutations_collect(std::string_view str, std::size_t count = 0) -> std::vector<std::string>
 	{
 		std::vector<char> vec(str.begin(), str.end());
-		auto              result = permutations(std::span<char>(vec.data(), vec.size()), count);
+		auto              result = permutations_collect(std::span<char>(vec.data(), vec.size()), count);
 
 		std::vector<std::string> strings;
 		for (const auto& perm : result)
@@ -1186,6 +1233,29 @@ export namespace deckard
 
 
 		return strings;
+	}
+
+	template<typename T>
+	auto permutations(std::span<T> span, u64 count = 0)
+		-> std::generator<std::vector<std::remove_cv_t<T>>>
+	{
+		using value_type = std::remove_cv_t<T>;
+		std::vector<value_type> values(span.begin(), span.end());
+		return permutations_values_generator_util(std::move(values), count);
+	}
+
+	template<non_string_container T>
+	auto permutations(const T& container, u64 count = 0)
+		-> std::generator<std::vector<typename T::value_type>>
+	{
+		std::vector<typename T::value_type> values(container.begin(), container.end());
+		return permutations_values_generator_util(std::move(values), count);
+	}
+
+	auto permutations(std::string_view str, u64 count = 0) -> std::generator<std::string>
+	{
+		std::vector<char> values(str.begin(), str.end());
+		return permutations_string_generator_util(std::move(values), count);
 	}
 
 	// unique permutation
@@ -1334,6 +1404,74 @@ export namespace deckard
 			co_yield std::string(combination.begin(), combination.end());
 	}
 
+	// ##############################################################################
+	// ##############################################################################
+
+
+
+	template<std::size_t N, typename T, std::size_t... I>
+	auto cartesian_product_impl(std::span<const T> input, std::index_sequence<I...>) -> std::generator<std::array<T, N>>
+	{
+		if constexpr (N == 0)
+			co_yield std::array<T, 0>{};
+		else
+		{
+			for (auto&& product : std::views::cartesian_product((static_cast<void>(I), input)...))
+				co_yield std::apply([](const auto&... values) { return std::array<T, N>{values...}; }, product);
+		}
+	}
+
+	template<std::size_t N, typename T>
+	auto cartesian_product(std::span<const T> input) -> std::generator<std::array<T, N>>
+	{
+		return cartesian_product_impl<N>(input, std::make_index_sequence<N>{});
+	}
+
+	template<std::size_t N, typename T>
+	auto cartesian_product_collect(std::span<const T> input) -> std::vector<std::array<T, N>>
+	{
+		std::vector<std::array<T, N>> result;
+		for (auto&& product : cartesian_product<N>(input))
+			result.push_back(product);
+		return result;
+	}
+
+	template<typename T>
+	auto cartesian_product_dynamic_impl(
+		std::span<const T> input, std::size_t remaining, std::vector<T>& current) -> std::generator<std::vector<T>>
+	{
+		if (remaining == 0)
+		{
+			co_yield current;
+			co_return;
+		}
+
+		for (const auto& value : input)
+		{
+			current.push_back(value);
+			for (auto product : cartesian_product_dynamic_impl(input, remaining - 1, current))
+				co_yield product;
+			current.pop_back();
+		}
+	}
+
+	template<typename T>
+	auto cartesian_product(std::span<const T> input, std::size_t dimensions) -> std::generator<std::vector<T>>
+	{
+		std::vector<T> current;
+		current.reserve(dimensions);
+		for (auto product : cartesian_product_dynamic_impl(input, dimensions, current))
+			co_yield product;
+	}
+
+	template<typename T>
+	auto cartesian_product_collect(std::span<const T> input, std::size_t dimensions) -> std::vector<std::vector<T>>
+	{
+		std::vector<std::vector<T>> result;
+		for (auto&& product : cartesian_product(input, dimensions))
+			result.push_back(product);
+		return result;
+	}
 
 
 	// ##############################################################################
