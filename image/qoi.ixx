@@ -11,6 +11,7 @@ import :common;
 
 namespace deckard::image
 {
+
 	template<typename T>
 	concept Image = std::is_same_v<T, image_gray> or std::is_same_v<T, image_rgb> or std::is_same_v<T, image_rgba>;
 
@@ -22,8 +23,16 @@ namespace deckard::image
 		constexpr u8 qoi_op_diff  = 0x40; // 01xxxxxx
 		constexpr u8 qoi_op_luma  = 0x80; // 10xxxxxx
 		constexpr u8 qoi_op_run   = 0xC0; // 11xxxxxx
-		constexpr u8 qoi_op_rgb   = 0xFE;
-		constexpr u8 qoi_op_rgba  = 0xFF;
+		constexpr u8 qoi_op_rgb   = 0xFE; // 11111110
+		constexpr u8 qoi_op_rgba  = 0xFF; // 11111111
+
+
+		constexpr auto zero_fill = []() constexpr
+		{
+			std::array<rgba<u8>, 64> arr{};
+			arr.fill(rgba_colors::transparent);
+			return arr;
+		}();
 
 		struct qoi_reader
 		{
@@ -75,7 +84,8 @@ namespace deckard::image
 		template<typename Px>
 		void qoi_encode_pixels(std::vector<u8>& buffer, std::span<const Px> pixels)
 		{
-			std::array<rgba<u8>, 64> index{};
+			std::array<rgba<u8>, 64> index = zero_fill;
+
 			rgba<u8>                 prev{0, 0, 0, 255};
 			u8                       run = 0;
 
@@ -242,7 +252,8 @@ namespace deckard::image
 		Img            img(width, height);
 		constexpr bool is_rgba = std::is_same_v<Img, image_rgba>;
 
-		std::array<rgba<u8>, 64> index{};
+		std::array<rgba<u8>, 64> index = detail::zero_fill;
+
 		rgba<u8>                prev{0, 0, 0, 255};
 
 
