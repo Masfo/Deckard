@@ -1453,26 +1453,39 @@ namespace deckard::graph
 			if (reverse_index.empty())
 				return std::nullopt;
 
-			const auto aps = all_pairs_shortest_paths();
 			std::optional<T> center;
-			std::optional<Weight> best_eccentricity;
-			for (const auto& node : reverse_index)
+			usize         min_eccentricity = std::numeric_limits<usize>::max();
+			const usize   UNVISITED         = std::numeric_limits<usize>::max();
+			for (u64 start = 0; start < reverse_index.size(); ++start)
 			{
-				Weight eccentricity = 0.0;
-				auto   distances    = aps.find(node);
-				if (distances != aps.end())
+				std::vector<usize> distances(reverse_index.size(), UNVISITED);
+				std::queue<u64>    pending;
+				distances[start] = 0;
+				pending.push(start);
+				usize eccentricity = 0;
+				usize reached_count = 1;
+
+				while (not pending.empty())
 				{
-					for (const auto& [_, distance] : distances->second)
+					const u64 node = pending.front();
+					pending.pop();
+					const usize distance = distances[node];
+					eccentricity         = std::max(eccentricity, distance);
+					for (u64 neighbor : adjacent_list[node])
 					{
-						if (not std::isnan(distance))
-							eccentricity = std::max(eccentricity, distance);
+						if (distances[neighbor] == UNVISITED)
+						{
+							distances[neighbor] = distance + 1;
+							++reached_count;
+							pending.push(neighbor);
+						}
 					}
 				}
 
-				if (not best_eccentricity or eccentricity < *best_eccentricity)
+				if (reached_count == reverse_index.size() and eccentricity < min_eccentricity)
 				{
-					best_eccentricity = eccentricity;
-					center            = node;
+					center            = reverse_index[start];
+					min_eccentricity = eccentricity;
 				}
 			}
 			return center;

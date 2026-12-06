@@ -70,6 +70,11 @@ using namespace deckard::graph;
 		g.connect("A", "B");
 		g.connect("B", "C");
 		CHECK(g.center_node() == std::optional<std::string>{"B"});
+
+		undirected<std::string> disconnected;
+		disconnected.connect("A", "B");
+		disconnected.add("C");
+		CHECK(disconnected.center_node() == std::nullopt);
 	}
 
 	SECTION("clear")
