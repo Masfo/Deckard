@@ -6,7 +6,7 @@ D:\projektit\Deckard\file\File.ixx:23: // TODO: remove many imports, more standa
 D:\projektit\Deckard\file\File.ixx:439: // TODO: expected<&>
 D:\projektit\Deckard\geometry\geometry.ixx:11: // TODO: cube, cuboid, cylinder, cone, pyramic, torus, prism
 D:\projektit\Deckard\image\png.ixx:535: // TODO: loader to read header first then return image_gray, image_rgb, image_rgba
-D:\projektit\Deckard\math\generic_vec2.ixx:711: // TODO: Parse width
+D:\projektit\Deckard\math\generic_vec2.ixx:742: // TODO: Parse width
 D:\projektit\Deckard\math\generic_vec3.ixx:758: // TODO: Parse width
 D:\projektit\Deckard\math\generic_vec4.ixx:788: // TODO: Parse width
 D:\projektit\Deckard\math\matrix.ixx:741: // TODO:	project_world_to_screen
@@ -31,8 +31,8 @@ D:\projektit\Deckard\utils\colors.ixx:729: // TODO: Parse width
 D:\projektit\Deckard\utils\grid.ixx:82: // TODO: non-member drawings
 D:\projektit\Deckard\utils\grid.ixx:203: // TODO: find width from input if not set, detect newlines, etc.
 D:\projektit\Deckard\utils\grid.ixx:264: // TODO: subgrid
-D:\projektit\Deckard\utils\grid.ixx:879: // TODO: serialize to/from disk
-D:\projektit\Deckard\utils\grid.ixx:880: // TODO: non-member export
+D:\projektit\Deckard\utils\grid.ixx:881: // TODO: serialize to/from disk
+D:\projektit\Deckard\utils\grid.ixx:882: // TODO: non-member export
 D:\projektit\Deckard\utils\helpers.ixx:346: // TODO: output width( ie, how often newlines)
 D:\projektit\Deckard\utils\helpers.ixx:388: // TODO: limit output size
 D:\projektit\Deckard\utils\json.ixx:93: // TODO: expected &

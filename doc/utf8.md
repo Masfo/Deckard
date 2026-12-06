@@ -50,7 +50,11 @@ for (auto it = insert.begin(); it != insert.end(); ++it) {
 }
 
 // index operator
-assert::check(insert[0] == 'h');
+auto first = insert[0];
+if (first)
+	assert::check(*first == 'h');
+
+// at() and operator[] return std::nullopt when the index is out of bounds.
 
 // hash
 std::hash<utf8::string> hasher{}(str);
