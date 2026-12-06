@@ -1466,44 +1466,46 @@ namespace deckard::graph
 			if (reverse_index.empty())
 				return std::nullopt;
 
-			std::optional<T> center;
-			usize            min_eccentricity = std::numeric_limits<usize>::max();
-			const usize      UNVISITED        = std::numeric_limits<usize>::max();
-			std::vector<usize> distances(reverse_index.size());
-			std::vector<u64> pending;
-			pending.reserve(reverse_index.size());
-			for (u64 start = 0; start < reverse_index.size(); ++start)
+			const usize        node_total = reverse_index.size();
+			std::optional<T>   center;
+			usize              min_eccentricity = std::numeric_limits<usize>::max();
+			std::vector<usize> distances(node_total);
+			std::vector<usize> seen(node_total, 0);
+			std::vector<u64>   pending;
+			pending.reserve(node_total);
+
+			for (u64 start = 0; start < node_total; ++start)
 			{
-				std::ranges::fill(distances, UNVISITED);
+				const usize stamp = start + 1;
 				pending.clear();
+				seen[start]      = stamp;
 				distances[start] = 0;
 				pending.push_back(start);
 				usize eccentricity  = 0;
 				usize reached_count = 1;
-				usize head          = 0;
 
-				while (head < pending.size())
+				for (usize head = 0; reached_count < node_total and head < pending.size(); ++head)
 				{
-					const u64 node = pending[head++];
+					const u64   node     = pending[head];
 					const usize distance = distances[node];
-					if (distance >= min_eccentricity)
-					{
-						eccentricity = distance;
+					// Unreached nodes would be at distance + 1 or farther; cannot beat the best.
+					if (distance + 1 >= min_eccentricity)
 						break;
-					}
-					eccentricity         = std::max(eccentricity, distance);
+
 					for (u64 neighbor : adjacent_list[node])
 					{
-						if (distances[neighbor] == UNVISITED)
+						if (seen[neighbor] != stamp)
 						{
+							seen[neighbor]      = stamp;
 							distances[neighbor] = distance + 1;
+							eccentricity        = distance + 1;
 							++reached_count;
 							pending.push_back(neighbor);
 						}
 					}
 				}
 
-				if (reached_count == reverse_index.size() and eccentricity < min_eccentricity)
+				if (reached_count == node_total and eccentricity < min_eccentricity)
 				{
 					center           = reverse_index[start];
 					min_eccentricity = eccentricity;
