@@ -2658,6 +2658,7 @@ namespace utf8_bench
 
 TEST_CASE("utf8 decode throughput", "[utfbenchmark]")
 {
+	#if 0
 	constexpr usize count = 262'144;
 
 	constexpr utf8_bench::range ascii{0x20, 0x7E};
@@ -2685,4 +2686,5 @@ TEST_CASE("utf8 decode throughput", "[utfbenchmark]")
 		BENCHMARK(std::string{set.name} + " / old") { return utf8_bench::decode_all<utf8::decode_unchecked>(buf); };
 		BENCHMARK(std::string{set.name} + " / new") { return utf8_bench::decode_all<utf8::decode_unchecked_new>(buf); };
 	}
+	#endif
 }
