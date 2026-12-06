@@ -467,6 +467,8 @@ TEST_CASE("vec 2", "[vec][vec2][math]")
 	}
 }
 
+
+
 // vec3
 TEST_CASE("vec 3", "[vec][vec3][math]")
 {
@@ -714,6 +716,33 @@ TEST_CASE("vec 3", "[vec][vec3][math]")
 		const vec3 normal{3.14f, 5.11f, -1.34f};
 		vec3       reflected = reflect(dir, normal);
 		CHECK(reflected == vec3(-102.721199f, -182.813797f, 51.677200f));
+	}
+
+	SECTION("vec3 bounding box")
+	{
+		using namespace deckard::vec;
+
+		const std::array<ivec3, 3> points{{{-3, 4, 2}, {2, -5, 9}, {7, 1, -6}}};
+		const auto [lower, upper] = bounding_box(std::span<const ivec3>{points});
+		CHECK((lower == ivec3{-3, -5, -6}));
+		CHECK((upper == ivec3{7, 4, 9}));
+
+		const auto [individual_lower, individual_upper] = bounding_box(
+		  ivec3{-3, 4, 2}, ivec3{2, -5, 9}, ivec3{7, 1, -6}, ivec3{0, 3, 1});
+		CHECK((individual_lower == ivec3{-3, -5, -6}));
+		CHECK((individual_upper == ivec3{7, 4, 9}));
+
+		const ivec3 point{-1, 2, -3};
+		const auto [single_lower, single_upper] = bounding_box(point);
+		CHECK(single_lower == point);
+		CHECK(single_upper == point);
+		const auto [span_lower, span_upper] = bounding_box(std::span<const ivec3>{&point, 1});
+		CHECK(span_lower == point);
+		CHECK(span_upper == point);
+
+		const auto [float_lower, float_upper] = bounding_box(vec3{-1.5f, 4.0f, 2.0f}, vec3{3.0f, -2.0f, -5.0f});
+		CHECK((float_lower == vec3{-1.5f, -2.0f, -5.0f}));
+		CHECK((float_upper == vec3{3.0f, 4.0f, 2.0f}));
 	}
 }
 

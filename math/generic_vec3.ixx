@@ -600,6 +600,35 @@ namespace deckard::vec
 	//
 
 	export template<arithmetic T>
+	[[nodiscard]] constexpr auto bounding_box(std::span<const generic_vec3<T>> points)
+		-> std::pair<generic_vec3<T>, generic_vec3<T>>
+	{
+		assert::check(not points.empty(), "bounding_box: points cannot be empty");
+
+		generic_vec3<T> lower = points.front();
+		generic_vec3<T> upper = points.front();
+		for (const auto& point : points.subspan(1))
+		{
+			lower.x = std::min(lower.x, point.x);
+			lower.y = std::min(lower.y, point.y);
+			lower.z = std::min(lower.z, point.z);
+			upper.x = std::max(upper.x, point.x);
+			upper.y = std::max(upper.y, point.y);
+			upper.z = std::max(upper.z, point.z);
+		}
+		return {lower, upper};
+	}
+
+	export template<arithmetic T, typename... V>
+	requires(std::same_as<generic_vec3<T>, std::remove_cvref_t<V>> and ...)
+	[[nodiscard]] constexpr auto bounding_box(const generic_vec3<T>& first, const V&... rest)
+		-> std::pair<generic_vec3<T>, generic_vec3<T>>
+	{
+		const std::array<generic_vec3<T>, sizeof...(V) + 1> points{first, rest...};
+		return bounding_box(std::span<const generic_vec3<T>>{points});
+	}
+
+	export template<arithmetic T>
 	[[nodiscard("Use the maximum value")]] constexpr generic_vec3<T> min(
 	  const generic_vec3<T>& lhs, const generic_vec3<T>& rhs)
 	{
