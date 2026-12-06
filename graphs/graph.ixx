@@ -268,6 +268,21 @@ namespace deckard::graph
 			return it->second;
 		}
 
+		[[nodiscard]] auto find_all() const -> std::vector<T> { return reverse_index; }
+
+		template<typename Predicate>
+		requires std::predicate<Predicate, const T&>
+		[[nodiscard]] auto find_all(Predicate predicate) const -> std::vector<T>
+		{
+			std::vector<T> result;
+			for (const auto& node : reverse_index)
+			{
+				if (std::invoke(predicate, node))
+					result.push_back(node);
+			}
+			return result;
+		}
+
 		[[nodiscard]] bool empty() const { return reverse_index.empty(); }
 
 		[[nodiscard]] u64 node_count() const { return reverse_index.size(); }
@@ -282,8 +297,6 @@ namespace deckard::graph
 			else
 				return total / 2;
 		}
-
-
 
 		bool contains(const T& node) const noexcept { return index_map.contains(node); }
 
@@ -1454,22 +1467,30 @@ namespace deckard::graph
 				return std::nullopt;
 
 			std::optional<T> center;
-			usize         min_eccentricity = std::numeric_limits<usize>::max();
-			const usize   UNVISITED         = std::numeric_limits<usize>::max();
+			usize            min_eccentricity = std::numeric_limits<usize>::max();
+			const usize      UNVISITED        = std::numeric_limits<usize>::max();
+			std::vector<usize> distances(reverse_index.size());
+			std::vector<u64> pending;
+			pending.reserve(reverse_index.size());
 			for (u64 start = 0; start < reverse_index.size(); ++start)
 			{
-				std::vector<usize> distances(reverse_index.size(), UNVISITED);
-				std::queue<u64>    pending;
+				std::ranges::fill(distances, UNVISITED);
+				pending.clear();
 				distances[start] = 0;
-				pending.push(start);
-				usize eccentricity = 0;
+				pending.push_back(start);
+				usize eccentricity  = 0;
 				usize reached_count = 1;
+				usize head          = 0;
 
-				while (not pending.empty())
+				while (head < pending.size())
 				{
-					const u64 node = pending.front();
-					pending.pop();
+					const u64 node = pending[head++];
 					const usize distance = distances[node];
+					if (distance >= min_eccentricity)
+					{
+						eccentricity = distance;
+						break;
+					}
 					eccentricity         = std::max(eccentricity, distance);
 					for (u64 neighbor : adjacent_list[node])
 					{
@@ -1477,14 +1498,14 @@ namespace deckard::graph
 						{
 							distances[neighbor] = distance + 1;
 							++reached_count;
-							pending.push(neighbor);
+							pending.push_back(neighbor);
 						}
 					}
 				}
 
 				if (reached_count == reverse_index.size() and eccentricity < min_eccentricity)
 				{
-					center            = reverse_index[start];
+					center           = reverse_index[start];
 					min_eccentricity = eccentricity;
 				}
 			}
@@ -1517,6 +1538,15 @@ namespace deckard::graph
 					best = ecc;
 			}
 			return best;
+		}
+
+		auto distance(const T& src, const T& dst) const -> std::optional<Weight>
+		{
+			const auto distances = distances_from(src);
+			const auto it        = distances.find(dst);
+			if (it == distances.end())
+				return std::nullopt;
+			return it->second;
 		}
 
 		// distance field

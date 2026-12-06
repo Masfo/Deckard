@@ -36,6 +36,30 @@ using namespace deckard::graph;
 		CHECK(g.edge_count() == 0);
 	}
 
+	SECTION("find node")
+	{
+		undirected<std::string> g;
+		g.add("A");
+		g.add("B");
+
+		CHECK(g.find("A") == 0);
+		CHECK(g.find("B") == 1);
+		CHECK(g.find("missing") == std::nullopt);
+	}
+
+	SECTION("find all nodes by predicate")
+	{
+		undirected<std::string> g;
+		g.add("Apple");
+		g.add("Banana");
+		g.add("Apricot");
+
+		CHECK((g.find_all() == std::vector<std::string>{"Apple", "Banana", "Apricot"}));
+		CHECK((g.find_all([](const std::string& node) { return node.starts_with("A"); })
+			== std::vector<std::string>{"Apple", "Apricot"}));
+		CHECK(g.find_all([](const std::string&) { return false; }).empty());
+	}
+
 	SECTION("connect nodes")
 	{
 		undirected<std::string> g;
@@ -465,6 +489,10 @@ using namespace deckard::graph;
 		CHECK(distances.at("D") == 5);
 		CHECK(not distances.contains("E"));
 		CHECK(gr.distances_from("missing").empty());
+		CHECK(gr.distance("A", "B") == 2);
+		CHECK(gr.distance("A", "D") == 5);
+		CHECK(gr.distance("A", "E") == std::nullopt);
+		CHECK(gr.distance("missing", "A") == std::nullopt);
 	}
 
 	SECTION("max matching")
@@ -1373,7 +1401,6 @@ TEST_CASE("Binary Tree", "[binarytree]")
 
 		auto printed = tree.to_string();
 		CHECK(printed.find("50") != std::string::npos);
-
 	}
 
 	SECTION("has")
