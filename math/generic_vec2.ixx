@@ -739,19 +739,74 @@ export namespace std
 	template<arithmetic T>
 	struct formatter<generic_vec2<T>>
 	{
-		// TODO: Parse width
-		constexpr auto parse(std::format_parse_context& ctx) { return ctx.begin(); }
+		bool components_only = false;
+
+		constexpr auto parse(std::format_parse_context& ctx)
+		{
+			auto it = ctx.begin();
+			if (it != ctx.end() and *it == 'c')
+			{
+				components_only = true;
+				++it;
+			}
+			if (it != ctx.end() and *it != '}')
+				throw format_error("invalid vec2 format specifier");
+			return it;
+		}
 
 		auto format(const generic_vec2<T>& v, std::format_context& ctx) const
 		requires(std::is_floating_point_v<T>)
 		{
+			if (components_only)
+				return std::format_to(ctx.out(), "{:.5f}, {:.5f}", v.x, v.y);
 			return std::format_to(ctx.out(), "vec2({:.5f}, {:.5f})", v.x, v.y);
 		}
 
 		auto format(const generic_vec2<T>& v, std::format_context& ctx) const
 		requires(std::is_integral_v<T>)
 		{
+			if (components_only)
+				return std::format_to(ctx.out(), "{}, {}", v.x, v.y);
 			return std::format_to(ctx.out(), "vec2({}, {})", v.x, v.y);
+		}
+	};
+
+	template<arithmetic T, typename Allocator>
+	struct formatter<vector<generic_vec2<T>, Allocator>>
+	{
+		bool no_brackets = false;
+
+		constexpr auto parse(format_parse_context& ctx)
+		{
+			auto it = ctx.begin();
+			if (it != ctx.end() and *it == 'n')
+			{
+				no_brackets = true;
+				++it;
+			}
+			if (it != ctx.end() and *it != '}')
+				throw format_error("invalid vector format specifier");
+			return it;
+		}
+
+		auto format(const vector<generic_vec2<T>, Allocator>& values, format_context& ctx) const
+		{
+			auto out = ctx.out();
+			if (not no_brackets)
+				out = format_to(out, "[");
+
+			bool first = true;
+			for (const auto& value : values)
+			{
+				if (not first)
+					out = format_to(out, ", ");
+				out  = format_to(out, "{}", value);
+				first = false;
+			}
+
+			if (not no_brackets)
+				out = format_to(out, "]");
+			return out;
 		}
 	};
 

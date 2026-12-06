@@ -1080,6 +1080,8 @@ TEST_CASE("vec_n format", "[vec][math]")
 
 		std::string result = std::format("{}", v);
 		CHECK(result == "vec2(2.12300, 3.14100)"s);
+		CHECK(std::format("{:c}", ivec2{1, 2}) == "1, 2");
+		CHECK(std::format("{:c}", v) == "2.12300, 3.14100");
 	}
 	SECTION("vec3")
 	{
@@ -1087,6 +1089,8 @@ TEST_CASE("vec_n format", "[vec][math]")
 
 		std::string result = std::format("{}", v);
 		CHECK(result == "vec3(2.12300, 3.14100, 4.16900)"s);
+		CHECK(std::format("{:c}", ivec3{1, 2, 3}) == "1, 2, 3");
+		CHECK(std::format("{:c}", v) == "2.12300, 3.14100, 4.16900");
 	}
 
 	SECTION("vec4")
@@ -1095,6 +1099,33 @@ TEST_CASE("vec_n format", "[vec][math]")
 
 		std::string result = std::format("{}", v);
 		CHECK(result == "vec4(2.12300, 3.14100, 4.16900, 5.00000)"s);
+		CHECK(std::format("{:c}", ivec4{1, 2, 3, 4}) == "1, 2, 3, 4");
+		CHECK(std::format("{:c}", v) == "2.12300, 3.14100, 4.16900, 5.00000");
+	}
+
+	SECTION("vectors of vec_n")
+	{
+		const std::vector<ivec2> integers{{1, 2}, {-3, 4}};
+		CHECK(std::format("{}", integers) == "[vec2(1, 2), vec2(-3, 4)]");
+		CHECK(std::format("{:n}", integers) == "vec2(1, 2), vec2(-3, 4)");
+		CHECK(std::format("{}", std::vector<ivec2>{}) == "[]");
+
+		const std::vector<vec2> float_points{{1.0f, 2.0f}};
+		CHECK(std::format("{}", float_points) == "[vec2(1.00000, 2.00000)]");
+
+		const std::vector<ivec3> integers3{{1, 2, 3}, {-3, 4, 5}};
+		CHECK(std::format("{}", integers3) == "[vec3(1, 2, 3), vec3(-3, 4, 5)]");
+		CHECK(std::format("{:n}", integers3) == "vec3(1, 2, 3), vec3(-3, 4, 5)");
+
+		const std::vector<ivec4> integers4{{1, 2, 3, 4}, {-3, 4, 5, 6}};
+		CHECK(std::format("{}", integers4) == "[vec4(1, 2, 3, 4), vec4(-3, 4, 5, 6)]");
+		CHECK(std::format("{:n}", integers4) == "vec4(1, 2, 3, 4), vec4(-3, 4, 5, 6)");
+
+		const std::vector<vec3> float_points3{{1.0f, 2.0f, 3.0f}};
+		CHECK(std::format("{:n}", float_points3) == "vec3(1.00000, 2.00000, 3.00000)");
+
+		const std::vector<vec4> float_points4{{1.0f, 2.0f, 3.0f, 4.0f}};
+		CHECK(std::format("{:n}", float_points4) == "vec4(1.00000, 2.00000, 3.00000, 4.00000)");
 	}
 }
 
