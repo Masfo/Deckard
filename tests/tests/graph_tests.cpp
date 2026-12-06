@@ -444,6 +444,29 @@ using namespace deckard::graph;
 		CHECK(allpairs["F"]["C"] == 3);
 	}
 
+	SECTION("distances from node")
+	{
+		//
+		//   A -- B --- D
+		//   |    |
+		//   C ---/     E
+		undirected<std::string> gr;
+		gr.connect("A", "B", 8);
+		gr.connect("A", "C", 1);
+		gr.connect("C", "B", 1);
+		gr.connect("B", "D", 3);
+		gr.add("E");
+
+		const auto distances = gr.distances_from("A");
+		CHECK(distances.size() == 4);
+		CHECK(distances.at("A") == 0);
+		CHECK(distances.at("C") == 1);
+		CHECK(distances.at("B") == 2);
+		CHECK(distances.at("D") == 5);
+		CHECK(not distances.contains("E"));
+		CHECK(gr.distances_from("missing").empty());
+	}
+
 	SECTION("max matching")
 	{
 		/*		  C

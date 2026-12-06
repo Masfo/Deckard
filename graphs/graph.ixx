@@ -1519,6 +1519,45 @@ namespace deckard::graph
 			return best;
 		}
 
+		// distance field
+		auto distances_from(const T& src) const -> std::unordered_map<T, Weight>
+		{
+			std::unordered_map<T, Weight> result;
+			auto                          isrc = index_map.find(src);
+			if (isrc == index_map.end())
+				return result;
+			u64                 s   = isrc->second;
+			u64                 n   = static_cast<u64>(reverse_index.size());
+			const Weight        INF = std::numeric_limits<Weight>::infinity();
+			std::vector<Weight> dist(n, INF);
+			using P = std::pair<Weight, u64>;
+			std::priority_queue<P, std::vector<P>, std::greater<P>> pq;
+			dist[s] = 0.0;
+			pq.push({Weight{0}, s});
+			while (!pq.empty())
+			{
+				auto [d, u] = pq.top();
+				pq.pop();
+				if (d > dist[u])
+					continue;
+				result[reverse_index[u]] = d;
+				for (u64 v : adjacent_list[u])
+				{
+					Weight w   = 1.0;
+					auto   itw = edge_weights[u].find(v);
+					if (itw != edge_weights[u].end())
+						w = itw->second;
+					Weight nd = d + w;
+					if (nd < dist[v])
+					{
+						dist[v] = nd;
+						pq.push({nd, v});
+					}
+				}
+			}
+			return result;
+		}
+
 		/*
 
 		void compress_grid_corridors(undirected<std::pair<ivec2, u8>>& graph, grid_options options = {})
