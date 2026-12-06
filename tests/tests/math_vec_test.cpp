@@ -140,6 +140,16 @@ TEST_CASE("ivec2", "[vec][ivec2][math]")
 		const ivec2 maximum = max(v1, v2);
 		CHECK(true == maximum.equals(ivec2{9, 2}));
 
+		const std::array<ivec2, 3> points{{{-3, 4}, {2, -5}, {7, 1}}};
+		const auto [lower, upper] = bounding_box(std::span<const ivec2>{points});
+		CHECK((lower == ivec2{-3, -5}));
+		CHECK((upper == ivec2{7, 4}));
+
+		const auto [individual_lower, individual_upper] =
+			bounding_box(ivec2{-3, 4}, ivec2{2, -5}, ivec2{7, 1}, ivec2{0, 3});
+		CHECK((individual_lower == ivec2{-3, -5}));
+		CHECK((individual_upper == ivec2{7, 4}));
+
 		const auto absolute = abs(v2);
 		CHECK(true == absolute.equals({9, 1}));
 
