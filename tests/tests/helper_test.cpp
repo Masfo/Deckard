@@ -722,6 +722,19 @@ TEST_CASE("helpers", "[helpers]")
 		CHECK(p3 == 45);
 		CHECK(p4 == 56);
 
+		auto [u1, u2, u3] = ints<u32, u32, u32>("123-456,789");
+		CHECK(u1 == 123);
+		CHECK(u2 == 456);
+		CHECK(u3 == 789);
+
+		auto [s1, s2, s3] = ints<i32, i32, i32>("123-456,789");
+		CHECK(s1 == 123);
+		CHECK(s2 == -456);
+		CHECK(s3 == 789);
+
+		const auto unsigned_array = ints<3, u32>("123-456,789");
+		CHECK((unsigned_array == std::array<u32, 3>{123, 456, 789}));
+
 
 		i64 t1 = ints<1>("hello 123");
 		CHECK(t1 == 123);
@@ -736,6 +749,9 @@ TEST_CASE("helpers", "[helpers]")
 		CHECK(ps[2] == 34);
 		CHECK(ps[3] == -45);
 		CHECK(ps[4] == 56);
+
+		const auto unsigned_values = ints<u32>("123-456,789");
+		CHECK((unsigned_values == std::vector<u32>{123, 456, 789}));
 
 
 		std::string csv("1,5,9,7,5,6,7,8,9");

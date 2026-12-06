@@ -623,15 +623,29 @@ export namespace deckard::string
 		bool neg   = false;
 
 		size_t index = 0;
+		auto flush = [&]
+		{
+			if constexpr (std::unsigned_integral<T>)
+				ret[index++] = acc;
+			else
+				ret[index++] = neg ? -acc : acc;
+			acc   = 0;
+			added = false;
+			neg   = false;
+		};
+
 		for (const auto& c : str)
 		{
 
 			if (index >= N)
 				break;
 
-			if (c == '-' and neg == false)
+			if (c == '-')
 			{
-				neg = true;
+				if (added)
+					flush();
+				if constexpr (not std::unsigned_integral<T>)
+					neg = true;
 				continue;
 			}
 
@@ -644,30 +658,12 @@ export namespace deckard::string
 			}
 
 			if (added and index < N)
-			{
-				if constexpr (std::is_unsigned_v<T>)
-					ret[index++] = acc;
-				else
-					ret[index++] = neg ? -acc : acc;
-
-				added = false;
-				neg   = false;
-				acc   = 0;
-			}
+				flush();
 		}
 
 
 		if (added and index < N)
-		{
-			if constexpr (std::is_unsigned_v<T>)
-				ret[index++] = acc;
-			else
-				ret[index++] = neg ? -acc : acc;
-
-			added = false;
-			neg   = false;
-			acc   = 0;
-		}
+			flush();
 
 		assert::check(not added, std::format("\"{}\" does not contain a number", str));
 		return ret;
@@ -684,9 +680,17 @@ export namespace deckard::string
 		for (const auto& c : str)
 		{
 
-			if (c == '-' and neg == false)
+			if (c == '-')
 			{
-				neg = true;
+				if (added)
+				{
+					if constexpr (std::unsigned_integral<T>)
+						return acc;
+					else
+						return neg ? -acc : acc;
+				}
+				if constexpr (not std::unsigned_integral<T>)
+					neg = true;
 				continue;
 			}
 
@@ -701,7 +705,7 @@ export namespace deckard::string
 
 			if (added)
 			{
-				if constexpr (std::is_unsigned_v<T>)
+				if constexpr (std::unsigned_integral<T>)
 					return acc;
 				else
 					return neg ? -acc : acc;
@@ -710,7 +714,7 @@ export namespace deckard::string
 
 		if (added)
 		{
-			if constexpr (std::is_unsigned_v<T>)
+			if constexpr (std::unsigned_integral<T>)
 				return acc;
 			else
 				return neg ? -acc : acc;
@@ -728,9 +732,20 @@ export namespace deckard::string
 		bool neg   = false;
 		for (const auto& c : str)
 		{
-			if (c == '-' and neg == false)
+			if (c == '-')
 			{
-				neg = true;
+				if (added)
+				{
+					if constexpr (std::unsigned_integral<T>)
+						ret.emplace_back(acc);
+					else
+						ret.emplace_back(neg ? -acc : acc);
+					acc   = 0;
+					added = false;
+					neg   = false;
+				}
+				if constexpr (not std::unsigned_integral<T>)
+					neg = true;
 				continue;
 			}
 			if (in_range(0, 9, c - '0'))
@@ -744,7 +759,7 @@ export namespace deckard::string
 			if (added)
 			{
 
-				if constexpr (std::is_unsigned_v<T>)
+				if constexpr (std::unsigned_integral<T>)
 					ret.emplace_back(acc);
 				else
 					ret.emplace_back(neg ? -acc : acc);
@@ -756,7 +771,7 @@ export namespace deckard::string
 		if (added)
 		{
 
-			if constexpr (std::is_unsigned_v<T>)
+			if constexpr (std::unsigned_integral<T>)
 				ret.emplace_back(acc);
 			else
 				ret.emplace_back(neg ? -acc : acc);
@@ -775,6 +790,7 @@ export namespace deckard::string
 	constexpr auto ints(const std::string_view str) -> std::tuple<Ts...>
 	{
 		std::array<std::pair<u64, bool>, sizeof...(Ts)> values{};
+		constexpr std::array<bool, sizeof...(Ts)> unsigned_types{std::unsigned_integral<Ts>...};
 
 		u64    acc   = 0;
 		bool   added = false;
@@ -794,9 +810,12 @@ export namespace deckard::string
 			if (index >= values.size())
 				break;
 
-			if (c == '-' and neg == false)
+			if (c == '-')
 			{
-				neg = true;
+				if (added)
+					flush();
+				if (index < values.size() and not unsigned_types[index])
+					neg = true;
 				continue;
 			}
 
@@ -817,7 +836,7 @@ export namespace deckard::string
 
 		auto convert = []<typename T>(std::pair<u64, bool> value) -> T
 		{
-			if constexpr (std::is_unsigned_v<T>)
+			if constexpr (std::unsigned_integral<T>)
 				return static_cast<T>(value.first);
 			else
 				return value.second ? -static_cast<T>(value.first) : static_cast<T>(value.first);
