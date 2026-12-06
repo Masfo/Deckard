@@ -495,6 +495,108 @@ using namespace deckard::graph;
 		CHECK(gr.distance("missing", "A") == std::nullopt);
 	}
 
+	SECTION("find nodes by pairwise distances")
+	{
+		//   A --- B   D --- E
+		//   |     |         |
+		//   |     |         |
+		//   C --- /         F
+		// 
+
+
+		undirected<std::string> g;
+		g.connect("A", "B", 1);
+		g.connect("B", "C", 2);
+		g.connect("A", "C", 10);
+		g.connect("D", "E", 1);
+		g.connect("E", "F", 2);
+		g.add("isolated");
+
+		const std::array<f32, 3> triangle{1, 3, 2};
+		const auto matches = g.find_by_distances(triangle);
+		REQUIRE(matches.has_value());
+		CHECK(*matches == std::vector<std::vector<std::string>>{{"A", "B", "C"}, {"D", "E", "F"}});
+
+		const std::array<f32, 3> reordered{2, 1, 3};
+		const auto reordered_matches = g.find_by_distances(reordered);
+		REQUIRE(reordered_matches.has_value());
+		CHECK(*reordered_matches == std::vector<std::vector<std::string>>{{"B", "C", "A"}, {"E", "F", "D"}});
+
+		const std::array<f32, 3> missing{1, 3, 4};
+		const auto no_matches = g.find_by_distances(missing);
+		REQUIRE(no_matches.has_value());
+		CHECK(no_matches->empty());
+
+		const std::array<f32, 2> invalid{1, 2};
+		CHECK(not g.find_by_distances(invalid).has_value());
+
+		const auto singletons = g.find_by_distances(std::span<const f32>{});
+		REQUIRE(singletons.has_value());
+		CHECK(singletons->size() == g.node_count());
+	}
+
+	SECTION("pairwise distance matching larger sets and weights")
+	{
+		deckard::graph::graph<int, int> g;
+		g.connect(0, 1, 1);
+		g.connect(1, 2, 2);
+		g.connect(2, 3, 3);
+		const std::array<int, 6> distances{1, 3, 6, 2, 5, 3};
+		const auto matches = g.find_by_distances(distances);
+		REQUIRE(matches.has_value());
+		CHECK(*matches == std::vector<std::vector<int>>{{0, 1, 2, 3}});
+
+		g.connect(3, 4, 0);
+		CHECK(not g.find_by_distances(distances).has_value());
+		g.connect(3, 4, -1);
+		CHECK(not g.find_by_distances(distances).has_value());
+	}
+
+	SECTION("pairwise distance matching symmetric nodes")
+	{
+		undirected<int> g;
+		g.connect(0, 1, 1);
+		g.connect(1, 2, 1);
+		g.connect(2, 0, 1);
+		const std::array<f32, 3> distances{1, 1, 1};
+		const auto matches = g.find_by_distances(distances);
+		REQUIRE(matches.has_value());
+		CHECK(*matches == std::vector<std::vector<int>>{{0, 1, 2}});
+
+		g.connect(0, 1, std::numeric_limits<f32>::infinity());
+		CHECK(not g.find_by_distances(distances).has_value());
+	}
+
+	SECTION("integral shortest distances at the limit")
+	{
+		deckard::graph::graph<int, int> g;
+		const auto max = std::numeric_limits<int>::max();
+		g.connect(0, 1, max);
+		g.connect(1, 2, 1);
+		CHECK(g.distance(0, 1) == max);
+		CHECK(g.distance(0, 2) == std::nullopt);
+		const std::array<int, 1> distances{max};
+		const auto matches = g.find_by_distances(distances);
+		REQUIRE(matches.has_value());
+		CHECK(*matches == std::vector<std::vector<int>>{{0, 1}});
+	}
+
+	SECTION("pairwise distance matching directed graph")
+	{
+		directed<std::string> g;
+		g.connect("A", "B", 1);
+		g.connect("B", "C", 2);
+		const std::array<f32, 3> distances{1, 3, 2};
+		const auto matches = g.find_by_distances(distances);
+		REQUIRE(matches.has_value());
+		CHECK(*matches == std::vector<std::vector<std::string>>{{"A", "B", "C"}});
+
+		const std::array<f32, 3> reverse{2, 3, 1};
+		const auto no_matches = g.find_by_distances(reverse);
+		REQUIRE(no_matches.has_value());
+		CHECK(no_matches->empty());
+	}
+
 	SECTION("max matching")
 	{
 		/*		  C

@@ -1560,17 +1560,16 @@ namespace deckard::graph
 				return result;
 			u64                 s   = isrc->second;
 			u64                 n   = static_cast<u64>(reverse_index.size());
-			const Weight        INF = std::numeric_limits<Weight>::infinity();
-			std::vector<Weight> dist(n, INF);
+			std::vector<std::optional<Weight>> dist(n);
 			using P = std::pair<Weight, u64>;
 			std::priority_queue<P, std::vector<P>, std::greater<P>> pq;
-			dist[s] = 0.0;
+			dist[s] = Weight{0};
 			pq.push({Weight{0}, s});
 			while (!pq.empty())
 			{
 				auto [d, u] = pq.top();
 				pq.pop();
-				if (d > dist[u])
+				if (d > *dist[u])
 					continue;
 				result[reverse_index[u]] = d;
 				for (u64 v : adjacent_list[u])
@@ -1579,14 +1578,113 @@ namespace deckard::graph
 					auto   itw = edge_weights[u].find(v);
 					if (itw != edge_weights[u].end())
 						w = itw->second;
+					if constexpr (std::integral<Weight>)
+					{
+						if ((w > 0 and d > std::numeric_limits<Weight>::max() - w)
+							or (w < 0 and d < std::numeric_limits<Weight>::lowest() - w))
+							continue;
+					}
 					Weight nd = d + w;
-					if (nd < dist[v])
+					if constexpr (std::floating_point<Weight>)
+					{
+						if (not std::isfinite(nd))
+							continue;
+					}
+					if (not dist[v] or nd < *dist[v])
 					{
 						dist[v] = nd;
 						pq.push({nd, v});
 					}
 				}
 			}
+			return result;
+		}
+
+		// Pairwise distances are ordered AB, AC, ..., BC, BD, ... and compared exactly.
+		// An empty span describes one node; directed distances follow the pair order.
+		auto find_by_distances(std::span<const Weight> distances) const
+			-> std::expected<std::vector<std::vector<T>>, std::string>
+		{
+			usize node_total = 1;
+			usize pair_total = 0;
+			while (pair_total < distances.size())
+			{
+				if (node_total > distances.size() - pair_total)
+					return std::unexpected("find_by_distances: expected a triangular number of distances");
+				pair_total += node_total++;
+			}
+
+			for (const auto& weights : edge_weights)
+			{
+				for (const auto& entry : weights)
+				{
+					const auto weight = entry.second;
+					if (not (weight > Weight{0}))
+						return std::unexpected("find_by_distances: edge weights must be positive and finite");
+					if constexpr (std::floating_point<Weight>)
+					{
+						if (not std::isfinite(weight))
+							return std::unexpected("find_by_distances: edge weights must be positive and finite");
+					}
+				}
+			}
+
+			std::vector<std::vector<T>> result;
+			if (node_total > reverse_index.size())
+				return result;
+
+			std::vector<usize> offsets(node_total, 0);
+			for (usize i = 1; i < node_total; ++i)
+				offsets[i] = offsets[i - 1] + node_total - i;
+
+			std::vector<std::optional<std::unordered_map<T, Weight>>> cache(reverse_index.size());
+			std::vector<u64> selected;
+			std::vector<bool> used(reverse_index.size(), false);
+			std::set<std::vector<u64>> matched_sets;
+			const auto search = [&](const auto& self) -> void
+			{
+				if (selected.size() == node_total)
+				{
+					auto key = selected;
+					std::ranges::sort(key);
+					if (matched_sets.insert(std::move(key)).second)
+					{
+						auto& match = result.emplace_back();
+						match.reserve(node_total);
+						for (const auto index : selected)
+							match.push_back(reverse_index[index]);
+					}
+					return;
+				}
+
+				for (u64 candidate = 0; candidate < reverse_index.size(); ++candidate)
+				{
+					if (used[candidate])
+						continue;
+					bool matches = true;
+					for (usize i = 0; i < selected.size(); ++i)
+					{
+						const auto source = selected[i];
+						if (not cache[source])
+							cache[source] = distances_from(reverse_index[source]);
+						const auto it = cache[source]->find(reverse_index[candidate]);
+						if (it == cache[source]->end() or it->second != distances[offsets[i] + selected.size() - i - 1])
+						{
+							matches = false;
+							break;
+						}
+					}
+					if (matches)
+					{
+						used[candidate] = true;
+						selected.push_back(candidate);
+						self(self);
+						selected.pop_back();
+						used[candidate] = false;
+					}
+				}
+			};
+			search(search);
 			return result;
 		}
 
