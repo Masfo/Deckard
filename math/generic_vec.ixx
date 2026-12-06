@@ -197,26 +197,6 @@ export namespace deckard::vec
 
 	namespace detail
 	{
-		constexpr u64 isqrt(u64 n) noexcept
-		{
-			u64 res = 0;
-			u64 bit = u64{1} << 62;
-			while (bit > n)
-				bit >>= 2;
-			while (bit != 0)
-			{
-				if (n >= res + bit)
-				{
-					n -= res + bit;
-					res = (res >> 1) + bit;
-				}
-				else
-					res >>= 1;
-				bit >>= 2;
-			}
-			return res;
-		}
-
 		constexpr u64 tri(u64 n) noexcept { return n * (n + 1) / 2; }
 
 		constexpr u64 zz_before(u64 d, u64 w, u64 h) noexcept
@@ -258,7 +238,7 @@ export namespace deckard::vec
 		u64 d;
 		if (i < detail::tri(m))
 		{
-			d = (detail::isqrt(8 * i + 1) - 1) / 2;
+			d = (math::isqrt<u64>(8 * i + 1) - 1) / 2;
 		}
 		else if (i < total - detail::tri(m - 1))
 		{
@@ -267,7 +247,7 @@ export namespace deckard::vec
 		else
 		{
 			const u64 j = total - 1 - i;
-			d           = n - 1 - (detail::isqrt(8 * j + 1) - 1) / 2;
+			d           = n - 1 - (math::isqrt<u64>(8 * j + 1) - 1) / 2;
 		}
 
 		const u64 off       = i - detail::zz_before(d, w, h);
