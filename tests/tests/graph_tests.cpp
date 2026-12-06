@@ -61,6 +61,17 @@ using namespace deckard::graph;
 		CHECK(g.edges_as_vector()[1] == weighted_edge<std::string>{"B", "C", 1});
 	}
 
+	SECTION("center node")
+	{
+		undirected<std::string> empty;
+		CHECK(empty.center_node() == std::nullopt);
+
+		undirected<std::string> g;
+		g.connect("A", "B");
+		g.connect("B", "C");
+		CHECK(g.center_node() == std::optional<std::string>{"B"});
+	}
+
 	SECTION("clear")
 	{
 		undirected<std::string> g;

@@ -283,6 +283,8 @@ namespace deckard::graph
 				return total / 2;
 		}
 
+
+
 		bool contains(const T& node) const noexcept { return index_map.contains(node); }
 
 		bool contains(const T& a, const T& b) const noexcept { return has_edge(a, b); }
@@ -1446,6 +1448,36 @@ namespace deckard::graph
 			return best;
 		}
 
+		auto center_node() const -> std::optional<T>
+		{
+			if (reverse_index.empty())
+				return std::nullopt;
+
+			const auto aps = all_pairs_shortest_paths();
+			std::optional<T> center;
+			std::optional<Weight> best_eccentricity;
+			for (const auto& node : reverse_index)
+			{
+				Weight eccentricity = 0.0;
+				auto   distances    = aps.find(node);
+				if (distances != aps.end())
+				{
+					for (const auto& [_, distance] : distances->second)
+					{
+						if (not std::isnan(distance))
+							eccentricity = std::max(eccentricity, distance);
+					}
+				}
+
+				if (not best_eccentricity or eccentricity < *best_eccentricity)
+				{
+					best_eccentricity = eccentricity;
+					center            = node;
+				}
+			}
+			return center;
+		}
+
 		// Graph diameter: maximum eccentricity across all nodes.
 		auto diameter() const -> std::optional<Weight>
 		{
@@ -1473,8 +1505,9 @@ namespace deckard::graph
 			}
 			return best;
 		}
+
 		/*
-		
+
 		void compress_grid_corridors(undirected<std::pair<ivec2, u8>>& graph, grid_options options = {})
 		{
 			std::vector<std::pair<ivec2, u8>> nodes;
@@ -1500,8 +1533,10 @@ namespace deckard::graph
 		*/
 
 
-		// Shortens paths by removing nodes with two neighbors and combining their link weights, unless those neighbors are already linked.
-		void suppress_degree_2_vertices() requires (not Directed)
+		// Shortens paths by removing nodes with two neighbors and combining their link weights, unless those neighbors are
+		// already linked.
+		void suppress_degree_2_vertices()
+		requires(not Directed)
 		{
 			const auto nodes = reverse_index;
 			for (const auto& node : nodes)
@@ -1688,9 +1723,6 @@ namespace deckard::graph
 		}
 	};
 
-
-
-
 	export template<typename T>
 	using undirected = graph<T, f32, false>;
 
@@ -1700,8 +1732,9 @@ namespace deckard::graph
 	export template<typename T>
 	using directed = graph<T, f32, true>;
 
-	export template<typename T>
-	[[nodiscard]] auto shortest_path_via_waypoints(const undirected<T>& graph, std::span<const std::type_identity_t<T>> waypoints)
+	template<typename T, bool Directed>
+	[[nodiscard]] auto shortest_path_via_waypoints(
+	  const graph<T, f32, Directed>& graph, std::span<const std::type_identity_t<T>> waypoints)
 	  -> std::vector<weighted_edge<T>>
 	{
 		if (waypoints.size() < 2)
@@ -1722,9 +1755,9 @@ namespace deckard::graph
 		if (start == node_indices.end() or goal == node_indices.end())
 			return {};
 
-		const usize no_bit = std::numeric_limits<usize>::max();
+		const usize        no_bit = std::numeric_limits<usize>::max();
 		std::vector<usize> waypoint_bits(nodes.size(), no_bit);
-		usize waypoint_count = 0;
+		usize              waypoint_count = 0;
 		for (const auto& waypoint : waypoints)
 		{
 			auto it = node_indices.find(waypoint);
@@ -1736,21 +1769,23 @@ namespace deckard::graph
 
 		struct state_key
 		{
-			u64               node;
-			std::vector<u64>  visited;
+			u64              node;
+			std::vector<u64> visited;
 
 			bool operator==(const state_key&) const = default;
 		};
+
 		struct state_hash
 		{
 			auto operator()(const state_key& key) const -> std::size_t
 			{
 				std::size_t hash = std::hash<u64>{}(key.node);
 				for (u64 word : key.visited)
-					hash ^= std::hash<u64>{}(word) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+					hash ^= std::hash<u64>{}(word) + 0x9E37'79B9 + (hash << 6) + (hash >> 2);
 				return hash;
 			}
 		};
+
 		struct state
 		{
 			state_key key;
@@ -1758,16 +1793,16 @@ namespace deckard::graph
 			usize     parent;
 		};
 
-		const usize word_count = (waypoint_count + 63) / 64;
+		const usize      word_count = (waypoint_count + 63) / 64;
 		std::vector<u64> all_waypoints(word_count, ~u64{});
 		if (waypoint_count % 64 != 0)
 			all_waypoints.back() = (u64{1} << (waypoint_count % 64)) - 1;
 
-		state_key start_key{start->second, std::vector<u64>(word_count, 0)};
+		state_key   start_key{start->second, std::vector<u64>(word_count, 0)};
 		const usize start_bit = waypoint_bits[start->second];
 		start_key.visited[start_bit / 64] |= u64{1} << (start_bit % 64);
 
-		std::vector<state> states;
+		std::vector<state>                               states;
 		std::unordered_map<state_key, usize, state_hash> state_indices;
 		states.push_back({start_key, 0, no_bit});
 		state_indices.emplace(std::move(start_key), 0);
@@ -1793,16 +1828,16 @@ namespace deckard::graph
 			const auto visited = states[state_index].key.visited;
 			for (const auto& neighbor : graph.neighbors(nodes[node]))
 			{
-				const u64 next_node = node_indices.at(neighbor);
-				auto next_visited = visited;
-				const usize bit = waypoint_bits[next_node];
+				const u64   next_node    = node_indices.at(neighbor);
+				auto        next_visited = visited;
+				const usize bit          = waypoint_bits[next_node];
 				if (bit != no_bit)
 					next_visited[bit / 64] |= u64{1} << (bit % 64);
 
-				const f32 edge_weight = graph.weight(nodes[node], neighbor).value_or(f32{1});
+				const f32 edge_weight   = graph.weight(nodes[node], neighbor).value_or(f32{1});
 				const f32 next_distance = distance + edge_weight;
 				state_key next_key{next_node, std::move(next_visited)};
-				auto it = state_indices.find(next_key);
+				auto      it = state_indices.find(next_key);
 				if (it == state_indices.end())
 				{
 					const usize next_index = states.size();
@@ -1813,7 +1848,7 @@ namespace deckard::graph
 				else if (next_distance < states[it->second].distance)
 				{
 					states[it->second].distance = next_distance;
-					states[it->second].parent = state_index;
+					states[it->second].parent   = state_index;
 					pending.emplace(next_distance, it->second);
 				}
 			}
@@ -1833,4 +1868,17 @@ namespace deckard::graph
 		return path;
 	}
 
+	export template<typename T>
+	[[nodiscard]] auto shortest_path_via_waypoints(
+	  const undirected<T>& graph, std::span<const std::type_identity_t<T>> waypoints) -> std::vector<weighted_edge<T>>
+	{
+		return shortest_path_via_waypoints<T, false>(graph, waypoints);
+	}
+
+	export template<typename T>
+	[[nodiscard]] auto shortest_path_via_waypoints(
+	  const directed<T>& graph, std::span<const std::type_identity_t<T>> waypoints) -> std::vector<weighted_edge<T>>
+	{
+		return shortest_path_via_waypoints<T, true>(graph, waypoints);
+	}
 } // namespace deckard::graph
