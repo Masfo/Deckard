@@ -66,6 +66,16 @@ namespace deckard::vec
 		{
 		}
 
+		template<arithmetic U>
+		constexpr vec_type& operator+=(const generic_vec4<U>& rhs)
+		{
+			x += rhs.x;
+			y += rhs.y;
+			z += rhs.z;
+			w += rhs.w;
+			return *this;
+		}
+
 		constexpr bool has_zero() const
 		requires(std::is_integral_v<T>)
 		{
@@ -451,6 +461,13 @@ namespace deckard::vec
 
 	// Free functions
 
+	export template<arithmetic T>
+	[[nodiscard]] constexpr generic_vec4<T> midpoint(const generic_vec4<T>& lhs, const generic_vec4<T>& rhs)
+	{
+		return {std::midpoint(lhs.x, rhs.x), std::midpoint(lhs.y, rhs.y), std::midpoint(lhs.z, rhs.z),
+				std::midpoint(lhs.w, rhs.w)};
+	}
+
 	// add
 	export template<arithmetic T, arithmetic U>
 	constexpr void operator+=(generic_vec4<T>& lhs, const U& scalar)
@@ -476,15 +493,6 @@ namespace deckard::vec
 		generic_vec4<T> result(lhs);
 		result += rhs;
 		return result;
-	}
-
-	export template<arithmetic T, arithmetic U>
-	constexpr void operator+=(generic_vec4<T>& lhs, const generic_vec4<U>& rhs)
-	{
-		lhs.x += rhs.x;
-		lhs.y += rhs.y;
-		lhs.z += rhs.z;
-		lhs.w += rhs.w;
 	}
 
 	// sub

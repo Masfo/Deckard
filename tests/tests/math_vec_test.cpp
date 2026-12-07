@@ -16,6 +16,19 @@ using namespace std::string_literals;
 using namespace deckard::math;
 using namespace deckard;
 
+TEST_CASE("vector midpoint", "[vec][math]")
+{
+	using namespace deckard::vec;
+
+	CHECK((midpoint(ivec2{1, 2}, ivec2{4, 7}) == ivec2{2, 4}));
+	CHECK((midpoint(ivec3{1, 2, 3}, ivec3{4, 6, 8}) == ivec3{2, 4, 5}));
+	CHECK((midpoint(ivec4{1, 2, 3, 4}, ivec4{4, 6, 8, 10}) == ivec4{2, 4, 5, 7}));
+
+	CHECK((midpoint(vec2{0.0f, 2.0f}, vec2{4.0f, 6.0f}) == vec2{2.0f, 4.0f}));
+	CHECK((midpoint(vec3{0.0f, 2.0f, 4.0f}, vec3{4.0f, 6.0f, 8.0f}) == vec3{2.0f, 4.0f, 6.0f}));
+	CHECK((midpoint(vec4{0.0f, 2.0f, 4.0f, 6.0f}, vec4{4.0f, 6.0f, 8.0f, 10.0f}) == vec4{2.0f, 4.0f, 6.0f, 8.0f}));
+}
+
 TEST_CASE("ivec2", "[vec][ivec2][math]")
 {
 	using namespace deckard::vec;
@@ -92,6 +105,18 @@ TEST_CASE("ivec2", "[vec][ivec2][math]")
 		CHECK(true == mul.equals(mul_result));
 		CHECK(true == div.equals(div_result));
 		CHECK(true == mod.equals(mod_result));
+
+		ivec2 pos{12, 24};
+		pos += ivec2{1, 2};
+		CHECK((pos == ivec2{13, 26}));
+		pos -= ivec2{1, 2};
+		CHECK((pos == ivec2{12, 24}));
+		pos *= ivec2{2, 3};
+		CHECK((pos == ivec2{24, 72}));
+		pos /= ivec2{2, 3};
+		CHECK((pos == ivec2{12, 24}));
+		pos %= ivec2{5, 7};
+		CHECK((pos == ivec2{2, 3}));
 
 
 		ivec2 sres(4);
@@ -352,6 +377,18 @@ TEST_CASE("vec 2", "[vec][vec2][math]")
 		CHECK(true == div.equals(div_result));
 		CHECK(true == mod.equals(mod_result));
 
+		vec2 pos{12.0f, 24.0f};
+		pos += vec2{1.0f, 2.0f};
+		CHECK((pos == vec2{13.0f, 26.0f}));
+		pos -= vec2{1.0f, 2.0f};
+		CHECK((pos == vec2{12.0f, 24.0f}));
+		pos *= vec2{2.0f, 3.0f};
+		CHECK((pos == vec2{24.0f, 72.0f}));
+		pos /= vec2{2.0f, 3.0f};
+		CHECK((pos == vec2{12.0f, 24.0f}));
+		pos %= vec2{5.0f, 7.0f};
+		CHECK((pos == vec2{2.0f, 3.0f}));
+
 
 		vec2 sres(4.0);
 		sres /= 2.0f;
@@ -565,6 +602,18 @@ TEST_CASE("vec 3", "[vec][vec3][math]")
 		CHECK(true == sub.equals(sub_result));
 		CHECK(true == mul.equals(mul_result));
 		CHECK(true == div.equals(div_result));
+
+		vec3 pos{12.0f, 24.0f, 36.0f};
+		pos += vec3{1.0f, 2.0f, 3.0f};
+		CHECK((pos == vec3{13.0f, 26.0f, 39.0f}));
+		pos -= vec3{1.0f, 2.0f, 3.0f};
+		CHECK((pos == vec3{12.0f, 24.0f, 36.0f}));
+		pos *= vec3{2.0f, 3.0f, 4.0f};
+		CHECK((pos == vec3{24.0f, 72.0f, 144.0f}));
+		pos /= vec3{2.0f, 3.0f, 4.0f};
+		CHECK((pos == vec3{12.0f, 24.0f, 36.0f}));
+		pos %= vec3{5.0f, 7.0f, 11.0f};
+		CHECK((pos == vec3{2.0f, 3.0f, 3.0f}));
 
 
 		vec3 sres(4.0);
@@ -841,6 +890,18 @@ TEST_CASE("vec 4", "[vec][vec4][math]")
 		CHECK(true == sub.equals(sub_result));
 		CHECK(true == mul.equals(mul_result));
 		CHECK(true == div.equals(div_result));
+
+		vec4 pos{12.0f, 24.0f, 36.0f, 48.0f};
+		pos += vec4{1.0f, 2.0f, 3.0f, 4.0f};
+		CHECK((pos == vec4{13.0f, 26.0f, 39.0f, 52.0f}));
+		pos -= vec4{1.0f, 2.0f, 3.0f, 4.0f};
+		CHECK((pos == vec4{12.0f, 24.0f, 36.0f, 48.0f}));
+		pos *= vec4{2.0f, 3.0f, 4.0f, 5.0f};
+		CHECK((pos == vec4{24.0f, 72.0f, 144.0f, 240.0f}));
+		pos /= vec4{2.0f, 3.0f, 4.0f, 5.0f};
+		CHECK((pos == vec4{12.0f, 24.0f, 36.0f, 48.0f}));
+		pos %= vec4{5.0f, 7.0f, 11.0f, 13.0f};
+		CHECK((pos == vec4{2.0f, 3.0f, 3.0f, 9.0f}));
 
 		// v op equ scalar
 		vec4 sres(4.0);
