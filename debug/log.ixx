@@ -58,7 +58,33 @@ namespace deckard::log
 		for (const auto& [path, time] : logfiles | std::views::drop(count))
 			fs::remove(path, ec);
 	}
-/*
+
+	/*
+* █████    ██████   █████    █    █    ████     ████    █    █   ██████   █████    █    █   ██████   
+* █    █   █        █    █   █    █   █        █    █   █    █     ██     █    █   █    █     ██     
+* █    █   ████     █████    █    █   █  ███   █    █   █    █     ██     █████    █    █     ██     
+* █    █   █        █    █   █    █   █    █   █    █   █    █     ██     █        █    █     ██     
+* █████    ██████   █████     ████     ████     ████     ████      ██     █         ████      ██     
+	 */
+	// Sinks implement write, ewrite, and flush.
+
+	// stdout/stderr + OutputDebugString
+	export struct DebugOutputSink
+	{
+		void write(std::string_view text)
+		{
+			OutputDebugStringA(std::string(text).c_str());
+		}
+
+		void ewrite(std::string_view text)
+		{
+			OutputDebugStringA(std::string(text).c_str());
+		}
+
+		void flush() { }
+	};
+
+	/*
 *     ████     ████    █    █    ████     ████    █        ██████    ████    ██████   █    █   █   ██   
 *    █        █    █   ██   █   █        █    █   █        █        █          ██     ██   █   █  █     
 *    █        █    █   █ █  █    ████    █    █   █        ████      ████      ██     █ █  █   ███      
@@ -184,6 +210,40 @@ namespace deckard::log
 		}
 	};
 
+		export struct DebugConsoleFileSink
+	{
+		ConsoleSink console;
+		FileSink    file;
+		DebugOutputSink debug;
+
+		DebugConsoleFileSink() = default;
+
+		explicit DebugConsoleFileSink(std::filesystem::path path)
+			: file(std::move(path))
+		{
+		}
+
+		void write(std::string_view text)
+		{
+			console.write(text);
+			file.write(text);
+			debug.write(text);	
+		}
+
+		void ewrite(std::string_view text)
+		{
+			console.ewrite(text);
+			file.ewrite(text);
+			debug.ewrite(text);
+		}
+
+		void flush()
+		{
+			console.flush();
+			file.flush();
+		}
+	};
+
 /*
 *   █         ████     ████     ████    ██████   █████    
 *   █        █    █   █        █        █        █    █   
@@ -283,9 +343,9 @@ namespace deckard::log
 	export using ConsoleLogger = Logger<ConsoleSink>;
 	export using FileLogger    = Logger<FileSink>;
 
-	// debug: console + file, release: file only
+	// debug: console + debug + file, release: console and file only
 #ifdef NDEBUG
-	export using DefaultLogger = Logger<FileSink>;
+	export using DefaultLogger = Logger<DebugConsoleFileSink>;
 #else
 	export using DefaultLogger = Logger<ConsoleFileSink>;
 #endif
