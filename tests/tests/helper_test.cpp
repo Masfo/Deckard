@@ -10,6 +10,7 @@ import deckard.types;
 import deckard.as;
 import deckard.enums;
 import deckard.vec;
+import deckard.circular_buffer;
 
 
 using namespace deckard;
@@ -322,6 +323,71 @@ TEST_CASE("float bits uint", "[float][bits][uint]")
 		CHECK(uint_bits_to_float(0x405E'DD2F'1A9F'BE77_u64) == Approx(123.456).margin(0.000001));
 	}
 }
+
+TEST_CASE("circular_buffer", "[circular_buffer]")
+{
+	circular_buffer<int> buffer(3);
+	SECTION("initial state")
+	{
+		CHECK(buffer.size() == 0);
+		CHECK(buffer.capacity() == 3);
+
+		buffer.push(1);
+		CHECK(buffer.size() == 1);
+
+		buffer.push(2);
+		CHECK(buffer.size() == 2);
+
+		buffer.push(3);
+		CHECK(buffer.size() == 3);
+
+	}
+
+	SECTION("push and access")
+	{
+		buffer.push(1);
+		buffer.push(2);
+		buffer.push(3);
+		CHECK(buffer.size() == 3);
+		CHECK(buffer[0] == 1);
+		CHECK(buffer[1] == 2);
+		CHECK(buffer[2] == 3);
+		buffer.push(4);
+		CHECK(buffer.size() == 3);
+		CHECK(buffer[0] == 2);
+		CHECK(buffer[1] == 3);
+		CHECK(buffer[2] == 4);
+	}
+
+	SECTION("string")
+	{
+		circular_buffer<std::string> str_buffer(2);
+		str_buffer.push("Hello");
+		str_buffer.push("World");
+		CHECK(str_buffer.size() == 2);
+		CHECK(str_buffer[0] == "Hello");
+		CHECK(str_buffer[1] == "World");
+		str_buffer.push("New");
+		CHECK(str_buffer.size() == 2);
+		CHECK(str_buffer[0] == "World");
+		CHECK(str_buffer[1] == "New");
+	}
+
+
+	SECTION("clear")
+	{
+		buffer.push(1);
+		buffer.push(2);
+		buffer.clear();
+		CHECK(buffer.size() == 0);
+	}
+
+	
+
+}
+
+
+
 
 TEST_CASE("as", "[as]")
 {
