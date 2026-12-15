@@ -1,8 +1,5 @@
 module;
 #include <Windows.h>
-#include <commctrl.h>
-#include <cstdio>
-#include <objbase.h>
 
 #include <version> // feature-test macros only; macros don't come through `import std;`
 
@@ -131,50 +128,6 @@ export import deckard.win32;
 //export import deckard_build;
 #endif
 
-
-void redirect_console(bool show)
-{
-	if (show)
-	{
-		if (GetConsoleWindow() == nullptr)
-		{
-			if (AttachConsole(ATTACH_PARENT_PROCESS) == 0)
-			{
-				if (AllocConsole() == 0)
-				{
-					return;
-				}
-			}
-		}
-
-		SetConsoleOutputCP(CP_UTF8);
-		SetConsoleCP(CP_UTF8);
-
-		constexpr DWORD output_mode
-		  = ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
-		SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), output_mode);
-		SetConsoleMode(GetStdHandle(STD_ERROR_HANDLE), output_mode);
-
-		FILE* dummy = nullptr;
-		freopen_s(&dummy, "CONOUT$", "w", stdout);
-		freopen_s(&dummy, "CONOUT$", "w", stderr);
-		freopen_s(&dummy, "CONIN$", "r", stdin);
-
-		std::ios::sync_with_stdio(true);
-
-		std::cout.clear();
-		std::cerr.clear();
-		std::cin.clear();
-		std::wcout.clear();
-		std::wcerr.clear();
-		std::wcin.clear();
-	}
-	else if (GetConsoleWindow() != nullptr)
-	{
-		FreeConsole();
-	}
-}
-
 using namespace deckard;
 
 extern "C" i32 deckard_main(utf8::view);
@@ -211,13 +164,25 @@ export void deckard_init()
 	#endif
 	// clang-format on
 
-	redirect_console(true);
+	platform::redirect_console(true);
 	log::initialize();
 
-	SetSearchPathMode(BASE_SEARCH_PATH_ENABLE_SAFE_SEARCHMODE | BASE_SEARCH_PATH_PERMANENT);
-	SetDllDirectoryW(L"");
+	platform::enable_safe_dll_search();
 
 	log::println("Initialized");
+
+	if (auto executable_path = platform::get_executable_path(); not executable_path)
+		log::println("On-disk checksum check failed: failed to get executable path");
+	else if (auto ondisk_checksum = platform::create_checksum_for_executable(*executable_path);
+			 ondisk_checksum)
+		log::println("On-disk checksum: {}", ondisk_checksum->to_string());
+	else
+		log::println("On-disk checksum check failed: {}", ondisk_checksum.error());
+
+	if (auto checksum = platform::self_integrity_check())
+		log::println("Checksum: {}", checksum->to_string());
+	else
+		log::println("Checksum check failed: {}", checksum.error());
 
 	deckard::random::initialize();
 	net::initialize();
@@ -227,7 +192,7 @@ export void deckard_deinit()
 {
 	log::println("Deinitializing");
 	net::deinitialize();
-	redirect_console(false);
+	platform::redirect_console(false);
 }
 
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR commandline, int)
