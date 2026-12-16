@@ -349,6 +349,47 @@ namespace deckard::platform
 		return str;
 	}
 
+	#ifdef _DEBUG
+	void set_thread_name_legacy(const char* name)
+	{
+		using THREADNAME_INFO = struct tagTHREADNAME_INFO
+		{
+			DWORD       dwType{0x1000};
+			const char* szName{nullptr};
+			DWORD       dwThreadID{0xFFFF'FFFF};
+			DWORD       dwFlags{0};
+		};
+
+		THREADNAME_INFO info{};
+		info.szName = name;
+
+		constexpr DWORD MS_VC_EXCEPTION = 0x406D'1388;
+		__try
+		{
+			RaiseException(MS_VC_EXCEPTION, 0, sizeof(info) / sizeof(DWORD), reinterpret_cast<ULONG_PTR*>(&info));
+		}
+		__except (EXCEPTION_CONTINUE_EXECUTION)
+		{
+		}
+	}
+	#endif
+
+	export void set_thread_name([[maybe_unused]]std::string_view name)
+	{
+		#ifdef _DEBUG
+		if (IsWindows10OrGreater())
+		{
+			const auto wide_name = string_to_wide(name);
+			SetThreadDescription(GetCurrentThread(), wide_name.c_str());
+		}
+		else
+		{
+			const std::string terminated_name{name};
+			set_thread_name_legacy(terminated_name.c_str());
+		}
+		#endif
+	}
+
 	// ########################################################################
 	// ########################################################################
 	// ########################################################################
