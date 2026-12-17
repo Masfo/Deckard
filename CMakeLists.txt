@@ -91,6 +91,7 @@ if(MSVC)
 
 	target_link_options(deckard PRIVATE 		
 		/WARNUNUSEDLIBS
+		/DEPENDENTLOADFLAG:0x800
 	)
 
 	#target_compile_options(deckard PRIVATE /arch:AVX2)

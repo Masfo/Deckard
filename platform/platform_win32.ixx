@@ -648,8 +648,7 @@ namespace deckard::platform
 
 	export void enable_safe_dll_search()
 	{
-		SetSearchPathMode(BASE_SEARCH_PATH_ENABLE_SAFE_SEARCHMODE | BASE_SEARCH_PATH_PERMANENT);
-		SetDllDirectoryW(L"");
+		SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);	
 	}
 
 	export void redirect_console(bool show)
