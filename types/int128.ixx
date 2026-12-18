@@ -47,7 +47,7 @@ namespace deckard
 			u64 low;
 		};
 
-		inline uint128_result mul_portable_u64(u64 a_low, u64 a_high, u64 b_low, u64 b_high)
+		uint128_result mul_portable_u64(u64 a_low, u64 a_high, u64 b_low, u64 b_high)
 		{
 			constexpr u64      mask = 0xFFFF'FFFFu;
 			std::array<u64, 4> a    = {a_low & mask, a_low >> 32, a_high & mask, a_high >> 32};
@@ -80,11 +80,11 @@ namespace deckard
 			return {(res[3] << 32) | res[2], (res[1] << 32) | res[0]};
 		}
 
-		inline bool is_bit_set_u64(u64 value, u32 bit) { return (value >> bit) & 1; }
+		bool is_bit_set_u64(u64 value, u32 bit) { return (value >> bit) & 1; }
 
-		inline void set_bit_u64(u64& value, u32 bit) { value |= (1ULL << bit); }
+		void set_bit_u64(u64& value, u32 bit) { value |= (1ull << bit); }
 
-		inline void clear_bit_u64(u64& value, u32 bit) { value &= ~(1ULL << bit); }
+		void clear_bit_u64(u64& value, u32 bit) { value &= ~(1ull << bit); }
 
 	} // namespace detail
 
@@ -219,8 +219,8 @@ namespace deckard
 			return {static_cast<i64>(result_high), static_cast<i64>(result_low)};
 #else
 			u64 r_low  = static_cast<u64>(low) - static_cast<u64>(other.low);
-			u64 r_high = static_cast<u64>(high) - static_cast<u64>(other.high) -
-						 (static_cast<u64>(low) < static_cast<u64>(other.low) ? 1u : 0u);
+			u64 r_high = static_cast<u64>(high) - static_cast<u64>(other.high)
+						 - (static_cast<u64>(low) < static_cast<u64>(other.low) ? 1u : 0u);
 			return {static_cast<i64>(r_high), static_cast<i64>(r_low)};
 #endif
 		}
@@ -694,7 +694,7 @@ namespace deckard
 
 		uint128& operator>>=(u32 shift) { return *this = *this >> shift; }
 
-		static inline int get_msb_pos(const uint128& val)
+		static int get_msb_pos(const uint128& val)
 		{
 			if (val.high != 0)
 			{
@@ -825,7 +825,7 @@ namespace deckard
 		}
 	};
 
-	inline std::pair<int128, int128> int128::div_mod(const int128& divisor) const
+	std::pair<int128, int128> int128::div_mod(const int128& divisor) const
 	{
 		assert::check(divisor != int128(0), "Division by zero");
 
@@ -845,15 +845,9 @@ namespace deckard
 		return {neg_q ? -q : q, neg_r ? -r : r};
 	}
 
-	export inline std::ostream& operator<<(std::ostream& os, const int128& val)
-	{
-		return os << val.to_string();
-	}
+	export std::ostream& operator<<(std::ostream& os, const int128& val) { return os << val.to_string(); }
 
-	export inline std::ostream& operator<<(std::ostream& os, const uint128& val)
-	{
-		return os << val.to_string();
-	}
+	export std::ostream& operator<<(std::ostream& os, const uint128& val) { return os << val.to_string(); }
 
 } // namespace deckard
 

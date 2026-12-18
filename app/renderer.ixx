@@ -1,5 +1,6 @@
 export module deckard.app:renderer;
 import deckard.log;
+import deckard.camera;
 
 import std;
 import deckard.types;
@@ -56,13 +57,7 @@ export namespace deckard::app
 		std::array<f32, 3>          triangle_angular_speeds{};
 		bool                        overflow_reported{false};
 
-		// Default camera looks at the origin from slightly above and in front of it.
-		vec3 camera_position{0.0f, 1.5f, 4.0f};
-		vec3 camera_target{0.0f, 0.0f, 0.0f};
-		vec3 camera_up{0.0f, 1.0f, 0.0f};
-		f32  camera_vertical_fov{60.0f};
-		f32  camera_near{0.1f};
-		f32  camera_far{100.0f};
+		camera3d camera;
 
 		static constexpr std::array<std::array<f32, 2>, 3> triangle_origins{{
 		  {{0.55f, -0.75f}}, {{0.80f, -0.25f}}, {{0.30f, -0.25f}}}};
@@ -79,14 +74,13 @@ export namespace deckard::app
 		{
 			const f32 aspect = size.height != 0 ? static_cast<f32>(size.width) / static_cast<f32>(size.height) : 1.0f;
 
-			mat4 projection
-			  = matrix::perspective(math::to_radians(camera_vertical_fov), aspect, camera_near, camera_far);
+			mat4 projection = camera.projection_matrix(aspect);
 
 			// Vulkan clip space has y pointing down; flip the projection instead of every vertex.
 			if constexpr (active_api == graphics_api::vulkan)
 				projection[1] = projection[1] * -1.0f;
 
-			return projection * matrix::lookat_rh(camera_position, camera_target, camera_up);
+			return projection * camera.view_matrix();
 		}
 
 		void update(f32 delta_time)
@@ -252,13 +246,11 @@ export namespace deckard::app
 		  const vec3& position, const vec3& target, const vec3& up = vec3{0.0f, 1.0f, 0.0f},
 		  f32 vertical_fov_degrees = 60.0f, f32 near_plane = 0.1f, f32 far_plane = 100.0f) noexcept
 		{
-			camera_position       = position;
-			camera_target         = target;
-			camera_up             = up;
-			camera_vertical_fov   = vertical_fov_degrees;
-			camera_near           = near_plane;
-			camera_far            = far_plane;
+			camera.set_look_at(position, target, up);
+			camera.set_perspective(vertical_fov_degrees, near_plane, far_plane);
 		}
+
+		void set_camera(const camera3d& value) noexcept { camera = value; }
 
 		void set_light(const vulkan::light& source) noexcept
 		{
@@ -271,9 +263,9 @@ export namespace deckard::app
 			return ctx != nullptr ? ctx->get_light() : vulkan::light{};
 		}
 
-		[[nodiscard]] vec3 get_camera_position() const noexcept { return camera_position; }
+		[[nodiscard]] vec3 get_camera_position() const noexcept { return camera.position(); }
 
-		[[nodiscard]] vec3 get_camera_target() const noexcept { return camera_target; }
+		[[nodiscard]] vec3 get_camera_target() const noexcept { return camera.target(); }
 
 		// Uploads mesh data to the GPU once; the returned id can be drawn any number of times.
 		[[nodiscard]] std::expected<vulkan::mesh_id, std::string> create_mesh(const vulkan::mesh& source)

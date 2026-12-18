@@ -1,6 +1,7 @@
 export module deckard.geometry;
 
 export import :aabb;
+export import :frustum;
 export import :intersect;
 export import :line;
 export import :plane;

@@ -1,3 +1,6 @@
+module;
+#include <version>
+
 export module deckard.function_ref;
 
 import std;

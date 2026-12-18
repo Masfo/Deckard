@@ -1,5 +1,6 @@
 export module deckard.app;
 import deckard.log;
+export import deckard.camera;
 export import :window;
 export import :renderer;
 export import :inputs;
