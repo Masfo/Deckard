@@ -287,8 +287,10 @@ namespace deckard::lexer
 		TokenErrorCount
 	};
 
+
 	export std::string_view to_string(TokenKind type)
 	{
+		// TODO: a job for reflection, c++ 26
 		switch (type)
 		{
 			case TokenKind::Integer: return "Integer"sv;
