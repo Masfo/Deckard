@@ -1,20 +1,21 @@
 ﻿D:\projektit\Deckard\app\vulkan\shaders.ixx:71: // TODO: have fs::path member, have a reload method
-D:\projektit\Deckard\app\app.ixx:31: // TODO: fixed_callbacks for preupdate, update, fixedupdate
+D:\projektit\Deckard\app\app.ixx:32: // TODO: fixed_callbacks for preupdate, update, fixedupdate
 D:\projektit\Deckard\app\controller.ixx:26: // TODO: variable deadzone, option to resize
 D:\projektit\Deckard\debug\debug.ixx:60: // TODO: own debug window
 D:\projektit\Deckard\file\File.ixx:23: // TODO: remove many imports, more standalone
 D:\projektit\Deckard\file\File.ixx:439: // TODO: expected<&>
-D:\projektit\Deckard\geometry\geometry.ixx:11: // TODO: cube, cuboid, cylinder, cone, pyramic, torus, prism
+D:\projektit\Deckard\geometry\geometry.ixx:12: // TODO: cube, cuboid, cylinder, cone, pyramic, torus, prism
 D:\projektit\Deckard\image\png.ixx:535: // TODO: loader to read header first then return image_gray, image_rgb, image_rgba
 D:\projektit\Deckard\math\generic_vec3.ixx:796: // TODO: Parse width
 D:\projektit\Deckard\math\generic_vec4.ixx:798: // TODO: Parse width
 D:\projektit\Deckard\math\matrix.ixx:741: // TODO:	project_world_to_screen
 D:\projektit\Deckard\math\matrix.ixx:824: // TODO: Parse single or multi row?
 D:\projektit\Deckard\monocypher\monocypher.ixx:14: // TODO: easy to use helpers
-D:\projektit\Deckard\scripting\lexer\lexer.ixx:394: // TODO: extract string_pool to own module
-D:\projektit\Deckard\scripting\lexer\lexer.ixx:397: // TODO: only use lexeme pool id for identifiers etc, instead of offset and length
-D:\projektit\Deckard\scripting\lexer\lexer.ixx:403: // TODO: remove offset+length, use id
-D:\projektit\Deckard\scripting\lexer\lexer.ixx:443: /* TODO: put extracted token string to lexemepool, and assign to Token::Id
+D:\projektit\Deckard\scripting\lexer\lexer.ixx:293: // TODO: a job for reflection, c++ 26
+D:\projektit\Deckard\scripting\lexer\lexer.ixx:396: // TODO: extract string_pool to own module
+D:\projektit\Deckard\scripting\lexer\lexer.ixx:399: // TODO: only use lexeme pool id for identifiers etc, instead of offset and length
+D:\projektit\Deckard\scripting\lexer\lexer.ixx:405: // TODO: remove offset+length, use id
+D:\projektit\Deckard\scripting\lexer\lexer.ixx:445: /* TODO: put extracted token string to lexemepool, and assign to Token::Id
 D:\projektit\Deckard\tests\tests\bigint_tests.cpp:1083: // TODO: optimize formatter
 D:\projektit\Deckard\tests\tests\serializer_test.cpp:553: // TODO: fix writing arrays
 D:\projektit\Deckard\tests\tests\to_hex_test.cpp:32: // TODO: array<u32> -> unsigned value -> to_hex

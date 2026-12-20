@@ -246,8 +246,8 @@ export namespace deckard::app
 		  const vec3& position, const vec3& target, const vec3& up = vec3{0.0f, 1.0f, 0.0f},
 		  f32 vertical_fov_degrees = 60.0f, f32 near_plane = 0.1f, f32 far_plane = 100.0f) noexcept
 		{
-			camera.set_look_at(position, target, up);
-			camera.set_perspective(vertical_fov_degrees, near_plane, far_plane);
+			camera.look_at(position, target, up);
+			camera.perspective(vertical_fov_degrees, near_plane, far_plane);
 		}
 
 		void set_camera(const camera3d& value) noexcept { camera = value; }

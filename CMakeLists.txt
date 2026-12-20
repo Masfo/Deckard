@@ -231,6 +231,9 @@ set(DECKARD_MODULES
 		spatial/octree.ixx
 		spatial/quadtree.ixx
 
+		# Camera
+		camera/camera3d.ixx
+
 		# IPC
 		ipc/ipc.cppm
 

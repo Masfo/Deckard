@@ -136,7 +136,6 @@ TEST_CASE("geometry", "[geometry]")
 		}
 	}
 
-
 	SECTION("ibox") 
 	{
 		//
@@ -369,4 +368,28 @@ TEST_CASE("geometry intersection", "[geometry][intersection]")
 			CHECK_FALSE(intersect(r, vec2{1.5f, 0.0f}));
 		}
 	}
+}
+
+TEST_CASE("frustum intersects aabb", "[geometry][frustum]")
+{
+	using namespace deckard::geometry;
+	using namespace deckard::vec;
+
+	const frustum view{{plane{{1, 0, 0}, 1.0f}, plane{{-1, 0, 0}, 1.0f}, plane{{0, 1, 0}, 1.0f},
+						plane{{0, -1, 0}, 1.0f}, plane{{0, 0, 1}, 1.0f}, plane{{0, 0, -1}, 1.0f}}};
+
+	CHECK(intersects(view, aabb{{-0.5f, -0.5f, -0.5f}, {0.5f, 0.5f, 0.5f}}));
+	CHECK(intersects(view, aabb{{0.5f, -0.5f, -0.5f}, {1.5f, 0.5f, 0.5f}}));
+	CHECK(intersects(view, aabb{{1.0f, -0.5f, -0.5f}, {2.0f, 0.5f, 0.5f}}));
+	CHECK(intersects(view, aabb{{-2.0f, -2.0f, -2.0f}, {2.0f, 2.0f, 2.0f}}));
+	CHECK_FALSE(intersects(view, aabb{{1.01f, -0.5f, -0.5f}, {2.0f, 0.5f, 0.5f}}));
+	CHECK_FALSE(intersects(view, aabb{{1.1f, 1.1f, -0.5f}, {1.5f, 1.5f, 0.5f}}));
+
+	const std::array<aabb, 6> outside{
+	  aabb{{-3.0f, -0.5f, -0.5f}, {-2.0f, 0.5f, 0.5f}}, aabb{{2.0f, -0.5f, -0.5f}, {3.0f, 0.5f, 0.5f}},
+	  aabb{{-0.5f, -3.0f, -0.5f}, {0.5f, -2.0f, 0.5f}}, aabb{{-0.5f, 2.0f, -0.5f}, {0.5f, 3.0f, 0.5f}},
+	  aabb{{-0.5f, -0.5f, -3.0f}, {0.5f, 0.5f, -2.0f}}, aabb{{-0.5f, -0.5f, 2.0f}, {0.5f, 0.5f, 3.0f}}};
+
+	for (const auto& box : outside)
+		CHECK_FALSE(intersects(view, box));
 }

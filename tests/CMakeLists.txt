@@ -107,6 +107,7 @@ target_sources(tests PUBLIC
 
     # Geometry
     tests/geometry_test.cpp 
+    tests/camera_test.cpp
     
     # Memory
     tests/memory_test.cpp
