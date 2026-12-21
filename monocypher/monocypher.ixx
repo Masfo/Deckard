@@ -72,6 +72,8 @@ namespace deckard::monocypher
 
 		void clear() { crypto_wipe(data.data(), data.size()); }
 
+		auto size() const { return data.size(); }
+
 		bool operator==(const key& rhs) const { return crypto_verify<32>(data, rhs.data) == 0; }
 	};
 
@@ -91,6 +93,8 @@ namespace deckard::monocypher
 
 		void clear() { crypto_wipe(data.data(), data.size()); }
 
+		auto size() const { return data.size(); }
+
 		bool operator==(const nonce& rhs) const { return crypto_verify<24>(data, rhs.data) == 0; }
 	};
 
@@ -104,6 +108,8 @@ namespace deckard::monocypher
 		bool empty() const { return crypto_verify<u8>(data, 0); }
 
 		void clear() { crypto_wipe(data.data(), data.size()); }
+
+		auto size() const { return data.size(); }
 
 		bool operator==(const mac& rhs) const { return crypto_verify<16>(data, rhs.data) == 0; }
 	};
@@ -162,9 +168,13 @@ namespace deckard::monocypher
 	};
 
 	export template<typename T>
-	concept KeyType
-	  = std::is_same_v<std::remove_cvref_t<T>, privatekey> or std::is_same_v<std::remove_cvref_t<T>, sharedkey>
-		or std::is_same_v<std::remove_cvref_t<T>, publickey> or std::is_same_v<std::remove_cvref_t<T>, sessionkey>;
+	concept SymmetricKey = std::is_same_v<std::remove_cvref_t<T>, key> or std::is_same_v<std::remove_cvref_t<T>, sharedkey>
+						   or std::is_same_v<std::remove_cvref_t<T>, sessionkey>;
+
+	export template<typename T>
+	concept KeyType = SymmetricKey<T> or std::is_same_v<std::remove_cvref_t<T>, privatekey>;
+
+	// ###############################################################################################
 
 	export template<KeyType T>
 	void wipe(T& key)
@@ -190,8 +200,8 @@ namespace deckard::monocypher
 		wipe(your_private_key);
 	}
 
-	export [[nodiscard]] sessionkey create_session_key(const sharedkey& shared_key, const publickey& your_public_key,
-													   const publickey& their_public_key, u32 counter)
+	export [[nodiscard]] sessionkey create_session_key(
+	  const sharedkey& shared_key, const publickey& your_public_key, const publickey& their_public_key, u32 counter)
 	{
 		std::array<u8, 32> out;
 		std::array<u8, 4>  ctr{};
@@ -280,6 +290,140 @@ namespace deckard::monocypher
 
 		return {};
 	}
+
+	// ###############################################################################################
+	// licence keys ##################################################################################
+	export struct [[nodiscard("Use the license")]] licensekey
+	{
+		std::array<u8, 32> data{};
+		licensekey() = default;
+
+		licensekey(std::initializer_list<u8> init) { std::copy(init.begin(), init.end(), data.begin()); }
+
+		bool empty() const { return crypto_verify<u8>(data, 0); }
+
+		void clear() { crypto_wipe(data.data(), data.size()); }
+
+		bool operator==(const licensekey& rhs) const { return crypto_verify<32>(data, rhs.data) == 0; }
+	};
+
+	// ###############################################################################################
+	// stream encrypt / decrypt #############################################################################
+	enum class stream_direction
+	{
+		encrypt,
+		decrypt
+	};
+
+	template<stream_direction direction>
+	class stream_cryptor_state
+	{
+	private:
+		std::array<u8, 32> m_key{};
+		nonce m_nonce{};
+		crypto_blake2b_ctx m_mac_ctx{};
+		std::array<u8, 64> m_keystream{};
+		size_t m_keystream_offset{m_keystream.size()};
+		u64 m_counter{};
+		u64 m_total{};
+
+	public:
+		explicit stream_cryptor_state(const SymmetricKey auto& key, const nonce& n)
+		{
+			std::ranges::copy(key.data, m_key.begin());
+			std::ranges::copy(n.data, m_nonce.data.begin());
+
+			std::array<u8, 64> zeros{}, block0{};
+			m_counter = crypto_chacha20_x(block0.data(), zeros.data(), zeros.size(), m_key.data(), m_nonce.data.data(), 0);
+
+			crypto_blake2b_keyed_init(&m_mac_ctx, 16, block0.data(), 32);
+			crypto_wipe(block0.data(), block0.size());
+		}
+
+		~stream_cryptor_state()
+		{
+			crypto_wipe(m_key.data(), m_key.size());
+			m_nonce.clear();
+			crypto_wipe(m_keystream.data(), m_keystream.size());
+			crypto_wipe(&m_mac_ctx, sizeof(m_mac_ctx));
+		}
+
+		stream_cryptor_state(const stream_cryptor_state&) = delete;
+		stream_cryptor_state& operator=(const stream_cryptor_state&) = delete;
+
+		void update(std::span<const u8> input, std::span<u8> output)
+		{
+			assert::equal(input.size(), output.size(), "input and output must be the same size");
+			if constexpr (direction == stream_direction::decrypt)
+				crypto_blake2b_update(&m_mac_ctx, input.data(), input.size());
+
+			for (size_t offset = 0; offset < input.size();)
+			{
+				if (m_keystream_offset == m_keystream.size())
+				{
+					m_counter = crypto_chacha20_x(
+					  m_keystream.data(), nullptr, m_keystream.size(), m_key.data(), m_nonce.data.data(), m_counter);
+					m_keystream_offset = 0;
+				}
+
+				auto chunk_size = std::min(input.size() - offset, m_keystream.size() - m_keystream_offset);
+				for (size_t i = 0; i < chunk_size; ++i)
+					output[offset + i] = input[offset + i] ^ m_keystream[m_keystream_offset + i];
+
+				offset += chunk_size;
+				m_keystream_offset += chunk_size;
+			}
+
+			if constexpr (direction == stream_direction::encrypt)
+				crypto_blake2b_update(&m_mac_ctx, output.data(), output.size());
+			m_total += input.size();
+		}
+
+		[[nodiscard]] auto finalize() -> mac
+		{
+			std::array<u8, 8> len{};
+			for (u32 i = 0; i < 8; ++i)
+				len[i] = static_cast<u8>(m_total >> (8 * i));
+			crypto_blake2b_update(&m_mac_ctx, len.data(), len.size());
+
+			mac ret{};
+			crypto_blake2b_final(&m_mac_ctx, ret.data.data());
+			return ret;
+		}
+	};
+
+	export class stream_encryptor
+	{
+	private:
+		stream_cryptor_state<stream_direction::encrypt> m_state;
+
+	public:
+		explicit stream_encryptor(const SymmetricKey auto& key, const nonce& n) : m_state(key, n) {}
+
+		void update(std::span<const u8> plain, std::span<u8> cipher) { m_state.update(plain, cipher); }
+
+		[[nodiscard]] auto finalize() -> mac { return m_state.finalize(); }
+	};
+
+	export class stream_decryptor
+	{
+	private:
+		stream_cryptor_state<stream_direction::decrypt> m_state;
+
+	public:
+		explicit stream_decryptor(const SymmetricKey auto& key, const nonce& n) : m_state(key, n) {}
+
+		// Output is unauthenticated until finalize succeeds.
+		void update(std::span<const u8> cipher, std::span<u8> plain) { m_state.update(cipher, plain); }
+
+		[[nodiscard]] auto finalize(const mac& expected_mac) -> std::expected<void, std::string>
+		{
+			if (m_state.finalize() != expected_mac)
+				return std::unexpected("Decryption failed: authentication failed");
+
+			return {};
+		}
+	};
 
 
 } // namespace deckard::monocypher
