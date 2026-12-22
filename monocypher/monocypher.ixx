@@ -320,45 +320,75 @@ namespace deckard::monocypher
 	{
 	private:
 		std::array<u8, 32> m_key{};
-		nonce m_nonce{};
+		nonce              m_nonce{};
 		crypto_blake2b_ctx m_mac_ctx{};
 		std::array<u8, 64> m_keystream{};
-		size_t m_keystream_offset{m_keystream.size()};
-		u64 m_counter{};
-		u64 m_total{};
+		size_t             m_keystream_offset{m_keystream.size()};
+		u64                m_counter{};
+		u64                m_total{};
+		bool               m_finalized{false};
 
 	public:
 		explicit stream_cryptor_state(const SymmetricKey auto& key, const nonce& n)
-		{
-			std::ranges::copy(key.data, m_key.begin());
-			std::ranges::copy(n.data, m_nonce.data.begin());
-
-			std::array<u8, 64> zeros{}, block0{};
-			m_counter = crypto_chacha20_x(block0.data(), zeros.data(), zeros.size(), m_key.data(), m_nonce.data.data(), 0);
-
-			crypto_blake2b_keyed_init(&m_mac_ctx, 16, block0.data(), 32);
-			crypto_wipe(block0.data(), block0.size());
+		{ reset(key, n);
 		}
 
-		~stream_cryptor_state()
+		~stream_cryptor_state() { clear(); }
+
+
+		void reset(const SymmetricKey auto& key, const nonce& n)
+		{
+			clear();
+			std::ranges::copy(key.data, m_key.begin());
+			std::ranges::copy(n.data, m_nonce.data.begin());
+			std::array<u8, 64> zeros{}, block0{};
+			m_counter = crypto_chacha20_x(block0.data(), zeros.data(), zeros.size(), m_key.data(), m_nonce.data.data(), 0);
+			crypto_blake2b_keyed_init(&m_mac_ctx, 16, block0.data(), 32);
+			crypto_wipe(block0.data(), block0.size());
+			m_finalized = false;
+		}
+
+		void clear()
 		{
 			crypto_wipe(m_key.data(), m_key.size());
 			m_nonce.clear();
 			crypto_wipe(m_keystream.data(), m_keystream.size());
 			crypto_wipe(&m_mac_ctx, sizeof(m_mac_ctx));
+			m_counter          = 0;
+			m_total            = 0;
+			m_keystream_offset = m_keystream.size();
+			m_finalized        = true;
 		}
 
-		stream_cryptor_state(const stream_cryptor_state&) = delete;
+		stream_cryptor_state(const stream_cryptor_state&)            = delete;
 		stream_cryptor_state& operator=(const stream_cryptor_state&) = delete;
 
 		void update(std::span<const u8> input, std::span<u8> output)
 		{
 			assert::equal(input.size(), output.size(), "input and output must be the same size");
+			assert::check(not m_finalized, "stream_cryptor_state: update() after finalize()");
+
 			if constexpr (direction == stream_direction::decrypt)
 				crypto_blake2b_update(&m_mac_ctx, input.data(), input.size());
 
 			for (size_t offset = 0; offset < input.size();)
 			{
+
+				const auto remaining = input.size() - offset;
+
+				// fast path
+				if (m_keystream_offset == m_keystream.size() and remaining >= m_keystream.size())
+				{
+					const auto n = remaining & ~(m_keystream.size() - 1);
+
+					m_counter = crypto_chacha20_x(
+					  output.data() + offset, input.data() + offset, n, m_key.data(), m_nonce.data.data(), m_counter);
+
+					offset += n;
+					continue;
+				}
+
+				// slow path
 				if (m_keystream_offset == m_keystream.size())
 				{
 					m_counter = crypto_chacha20_x(
@@ -366,7 +396,7 @@ namespace deckard::monocypher
 					m_keystream_offset = 0;
 				}
 
-				auto chunk_size = std::min(input.size() - offset, m_keystream.size() - m_keystream_offset);
+				const auto chunk_size = std::min(remaining, m_keystream.size() - m_keystream_offset);
 				for (size_t i = 0; i < chunk_size; ++i)
 					output[offset + i] = input[offset + i] ^ m_keystream[m_keystream_offset + i];
 
@@ -376,11 +406,14 @@ namespace deckard::monocypher
 
 			if constexpr (direction == stream_direction::encrypt)
 				crypto_blake2b_update(&m_mac_ctx, output.data(), output.size());
+
 			m_total += input.size();
 		}
 
 		[[nodiscard]] auto finalize() -> mac
 		{
+			assert::check(not m_finalized, "stream_cryptor_state: finalize() called twice");
+
 			std::array<u8, 8> len{};
 			for (u32 i = 0; i < 8; ++i)
 				len[i] = static_cast<u8>(m_total >> (8 * i));
@@ -388,6 +421,7 @@ namespace deckard::monocypher
 
 			mac ret{};
 			crypto_blake2b_final(&m_mac_ctx, ret.data.data());
+			m_finalized = true;
 			return ret;
 		}
 	};
@@ -398,7 +432,12 @@ namespace deckard::monocypher
 		stream_cryptor_state<stream_direction::encrypt> m_state;
 
 	public:
-		explicit stream_encryptor(const SymmetricKey auto& key, const nonce& n) : m_state(key, n) {}
+		explicit stream_encryptor(const SymmetricKey auto& key, const nonce& n)
+			: m_state(key, n)
+		{
+		}
+
+		void reset(const SymmetricKey auto& key, const nonce& n) { m_state.reset(key, n); }
 
 		void update(std::span<const u8> plain, std::span<u8> cipher) { m_state.update(plain, cipher); }
 
@@ -411,7 +450,10 @@ namespace deckard::monocypher
 		stream_cryptor_state<stream_direction::decrypt> m_state;
 
 	public:
-		explicit stream_decryptor(const SymmetricKey auto& key, const nonce& n) : m_state(key, n) {}
+		explicit stream_decryptor(const SymmetricKey auto& key, const nonce& n)
+			: m_state(key, n)
+		{
+		}
 
 		// Output is unauthenticated until finalize succeeds.
 		void update(std::span<const u8> cipher, std::span<u8> plain) { m_state.update(cipher, plain); }
@@ -424,6 +466,28 @@ namespace deckard::monocypher
 			return {};
 		}
 	};
+
+	// ###############################################################################################
+
+	export mac encrypt(const SymmetricKey auto& key, const nonce& n, const std::span<const u8> input, std::span<u8> output)
+	{
+		stream_encryptor se(key, n);
+		se.update(input, output);
+		return se.finalize();
+	}
+
+	export std::expected<void, std::string> decrypt(
+	  const SymmetricKey auto& key, const nonce& n, const mac& expected_mac, const std::span<const u8> input,
+	  std::span<u8> output)
+	{
+		stream_decryptor sd(key, n);
+		sd.update(input, output);
+		auto ret = sd.finalize(expected_mac);
+		if (not ret)
+			crypto_wipe(output.data(), output.size());
+
+		return ret;
+	}
 
 
 } // namespace deckard::monocypher
