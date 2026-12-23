@@ -242,8 +242,8 @@ set(DECKARD_MODULES
 		
 		
 			   
-		# threadpool
-		threadpool/threadpool.ixx
+		# taskpool
+		taskpool/taskpool.cppm
 
 		# memorypool
 		memory/memory.ixx
