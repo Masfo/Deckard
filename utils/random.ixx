@@ -125,7 +125,9 @@ namespace deckard::random
 
 	export class xoroshiro256
 	{
-		// https://vigna.di.unimi.it/xorshift/xoshiro256starstar.c
+		// xoshiro256++ (Modified version)
+		// Created by Andante (https://twitter.com/andanteyk)
+		// https://prng.di.unimi.it/xoshiro256plusplus.c
 
 	private:
 		using statetype = std::array<u64, 4>;
@@ -177,16 +179,17 @@ namespace deckard::random
 
 		u64 next()
 		{
-			const u64 result = std::rotl(state[1] * 5, 7) * 9;
+			const u64 result = std::rotl(state[0] + state[3], 23) + state[0];
 
-			const u64 t = state[1] << 17;
+			const u64 t = state[1] << 3;
 
-			state[2] ^= state[0];
-			state[3] ^= state[1];
+			state[3] ^= state[0];
+			state[0] ^= state[1];
 			state[1] ^= state[2];
-			state[0] ^= state[3];
+			state[2] ^= state[3];
+
 			state[2] ^= t;
-			state[3] = std::rotl(state[3], 45);
+			state[3] = std::rotl(state[2], 45);
 
 			return result;
 		}
