@@ -3,8 +3,8 @@ module;
 #include <Psapi.h>
 #include <Shlobj.h>
 #include <VersionHelpers.h>
-#include <dwmapi.h>
 #include <cstdio>
+#include <dwmapi.h>
 
 export module deckard.platform;
 
@@ -31,8 +31,8 @@ namespace deckard::platform
 
 	export template<typename T>
 	requires std::is_pointer_v<T>
-	T get_dynamic_address(std::string_view dll, std::string_view apiname,
-						  const std::source_location& loc = std::source_location::current())
+	T get_dynamic_address(
+	  std::string_view dll, std::string_view apiname, const std::source_location& loc = std::source_location::current())
 	{
 		auto library = LoadLibraryA(dll.data());
 		assert::check(library != nullptr, std::format("library '{}' not found.", dll), loc);
@@ -154,8 +154,8 @@ namespace deckard::platform
 		std::vector<char>                  output_buffer;
 		output_buffer.reserve(TEMP_BUFFER_SIZE);
 
-		std::chrono::milliseconds elapsed =
-		  std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - timer_start);
+		std::chrono::milliseconds elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+		  std::chrono::system_clock::now() - timer_start);
 
 		DWORD bytes_read{0};
 		while (true)
@@ -191,8 +191,8 @@ namespace deckard::platform
 
 			if (bytes_read > 0)
 			{
-				peek_result =
-				  ReadFile(readpipe, temp_buffer.data(), static_cast<DWORD>(temp_buffer.size()), &bytes_read, nullptr);
+				peek_result = ReadFile(
+				  readpipe, temp_buffer.data(), static_cast<DWORD>(temp_buffer.size()), &bytes_read, nullptr);
 
 				if (not peek_result or bytes_read == 0)
 				{
@@ -201,8 +201,8 @@ namespace deckard::platform
 
 					result.output = std::string(output_buffer.begin(), output_buffer.end());
 
-					elapsed =
-					  std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - timer_start);
+					elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+					  std::chrono::system_clock::now() - timer_start);
 					result.elapsed_time = elapsed;
 
 
@@ -349,7 +349,7 @@ namespace deckard::platform
 		return str;
 	}
 
-	#ifdef _DEBUG
+#ifdef _DEBUG
 	void set_thread_name_legacy(const char* name)
 	{
 		using THREADNAME_INFO = struct tagTHREADNAME_INFO
@@ -372,11 +372,11 @@ namespace deckard::platform
 		{
 		}
 	}
-	#endif
+#endif
 
-	export void set_thread_name([[maybe_unused]]std::string_view name)
+	export void set_thread_name([[maybe_unused]] std::string_view name)
 	{
-		#ifdef _DEBUG
+#ifdef _DEBUG
 		if (IsWindows10OrGreater())
 		{
 			const auto wide_name = string_to_wide(name);
@@ -387,7 +387,7 @@ namespace deckard::platform
 			const std::string terminated_name{name};
 			set_thread_name_legacy(terminated_name.c_str());
 		}
-		#endif
+#endif
 	}
 
 	// ########################################################################
@@ -408,7 +408,8 @@ namespace deckard::platform
 			  MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
 			  ret.data(),
 			  as<u32>(ret.size()),
-			  NULL) == 0)
+			  NULL)
+			== 0)
 			return std::format("Failed to get error from code {:X}", error);
 
 		return ret;
@@ -438,21 +439,23 @@ namespace deckard::platform
 
 			auto nt_header = reinterpret_cast<const IMAGE_NT_HEADERS*>(image.data() + nt_offset);
 			if (nt_header->Signature != IMAGE_NT_SIGNATURE
-			  or nt_header->FileHeader.SizeOfOptionalHeader < sizeof(IMAGE_OPTIONAL_HEADER)
-			  or nt_header->OptionalHeader.SizeOfImage == 0)
+				or nt_header->FileHeader.SizeOfOptionalHeader < sizeof(IMAGE_OPTIONAL_HEADER)
+				or nt_header->OptionalHeader.SizeOfImage == 0)
 				return std::unexpected("hash_executable_sections: invalid PE header");
 
 			const auto image_size = nt_header->OptionalHeader.SizeOfImage;
 			if (image_layout and image.size() < image_size)
 				return std::unexpected("hash_executable_sections: mapped image is truncated");
 
-			auto sections = IMAGE_FIRST_SECTION(nt_header);
+			auto       sections        = IMAGE_FIRST_SECTION(nt_header);
 			const auto sections_offset = static_cast<size_t>(reinterpret_cast<const deckard::u8*>(sections) - image.data());
-			const auto sections_size  = static_cast<size_t>(nt_header->FileHeader.NumberOfSections) * sizeof(IMAGE_SECTION_HEADER);
+			const auto sections_size
+			  = static_cast<size_t>(nt_header->FileHeader.NumberOfSections) * sizeof(IMAGE_SECTION_HEADER);
 			if (sections_offset > image.size() or sections_size > image.size() - sections_offset)
 				return std::unexpected("hash_executable_sections: section table is outside the image");
 
-			auto rva_to_offset = [&](DWORD rva, size_t size) -> std::optional<size_t> {
+			auto rva_to_offset = [&](DWORD rva, size_t size) -> std::optional<size_t>
+			{
 				if (image_layout)
 				{
 					if (rva > image.size() or size > image.size() - rva)
@@ -461,8 +464,7 @@ namespace deckard::platform
 				}
 
 				const auto headers_size = nt_header->OptionalHeader.SizeOfHeaders;
-				if (rva < headers_size and size <= headers_size - rva and rva <= image.size()
-				  and size <= image.size() - rva)
+				if (rva < headers_size and size <= headers_size - rva and rva <= image.size() and size <= image.size() - rva)
 					return static_cast<size_t>(rva);
 
 				for (WORD i = 0; i < nt_header->FileHeader.NumberOfSections; ++i)
@@ -475,8 +477,7 @@ namespace deckard::platform
 					if (section_offset > section.SizeOfRawData or size > section.SizeOfRawData - section_offset)
 						continue;
 
-					const auto file_offset
-					  = static_cast<deckard::u64>(section.PointerToRawData) + section_offset;
+					const auto file_offset = static_cast<deckard::u64>(section.PointerToRawData) + section_offset;
 					if (file_offset > image.size() or size > image.size() - file_offset)
 						return {};
 					return static_cast<size_t>(file_offset);
@@ -485,7 +486,7 @@ namespace deckard::platform
 			};
 
 			std::vector<relocation_range> relocations;
-			const auto& optional_header = nt_header->OptionalHeader;
+			const auto&                   optional_header = nt_header->OptionalHeader;
 			if (optional_header.NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_BASERELOC)
 			{
 				const auto& directory = optional_header.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
@@ -495,7 +496,7 @@ namespace deckard::platform
 					if (not directory_offset)
 						return std::unexpected("hash_executable_sections: invalid base relocation directory");
 
-					size_t offset = *directory_offset;
+					size_t offset    = *directory_offset;
 					size_t remaining = directory.Size;
 					while (remaining != 0)
 					{
@@ -504,17 +505,16 @@ namespace deckard::platform
 
 						auto block = reinterpret_cast<const IMAGE_BASE_RELOCATION*>(image.data() + offset);
 						if (block->SizeOfBlock < sizeof(IMAGE_BASE_RELOCATION) or block->SizeOfBlock > remaining
-						  or (block->SizeOfBlock - sizeof(IMAGE_BASE_RELOCATION)) % sizeof(WORD) != 0)
+							or (block->SizeOfBlock - sizeof(IMAGE_BASE_RELOCATION)) % sizeof(WORD) != 0)
 							return std::unexpected("hash_executable_sections: invalid relocation block");
 
-						const auto entry_count
-						  = (block->SizeOfBlock - sizeof(IMAGE_BASE_RELOCATION)) / sizeof(WORD);
-						auto entries = reinterpret_cast<const WORD*>(block + 1);
+						const auto entry_count = (block->SizeOfBlock - sizeof(IMAGE_BASE_RELOCATION)) / sizeof(WORD);
+						auto       entries     = reinterpret_cast<const WORD*>(block + 1);
 						for (DWORD i = 0; i < entry_count; ++i)
 						{
 							const auto entry = entries[i];
-							const auto type = entry >> 12;
-							DWORD relocation_size{};
+							const auto type  = entry >> 12;
+							DWORD      relocation_size{};
 							switch (type)
 							{
 								case IMAGE_REL_BASED_ABSOLUTE: continue;
@@ -527,12 +527,10 @@ namespace deckard::platform
 									if (++i >= entry_count)
 										return std::unexpected("hash_executable_sections: truncated HIGHADJ relocation");
 									break;
-								default:
-									return std::unexpected("hash_executable_sections: unsupported relocation type");
+								default: return std::unexpected("hash_executable_sections: unsupported relocation type");
 							}
 
-							const auto relocation_rva
-							  = static_cast<deckard::u64>(block->VirtualAddress) + (entry & 0x0FFF);
+							const auto relocation_rva = static_cast<deckard::u64>(block->VirtualAddress) + (entry & 0x0FFF);
 							if (relocation_rva > std::numeric_limits<DWORD>::max())
 								return std::unexpected("hash_executable_sections: relocation RVA overflows");
 							if (relocation_rva >= image_size or relocation_size > image_size - relocation_rva)
@@ -547,7 +545,7 @@ namespace deckard::platform
 			}
 
 			deckard::sha256::hasher hasher;
-			bool found_executable_section = false;
+			bool                    found_executable_section = false;
 			for (WORD i = 0; i < nt_header->FileHeader.NumberOfSections; ++i)
 			{
 				const auto& section = sections[i];
@@ -563,7 +561,7 @@ namespace deckard::platform
 					std::ranges::copy_n(image.data() + section.VirtualAddress, section_size, section_data.begin());
 				else
 				{
-					const auto copy_size = std::min<size_t>(section_size, section.SizeOfRawData);
+					const auto copy_size  = std::min<size_t>(section_size, section.SizeOfRawData);
 					const auto raw_offset = static_cast<size_t>(section.PointerToRawData);
 					if (raw_offset > image.size() or copy_size > image.size() - raw_offset)
 						return std::unexpected("hash_executable_sections: executable section data is outside the file");
@@ -572,14 +570,14 @@ namespace deckard::platform
 
 				for (const auto& relocation : relocations)
 				{
-					const auto section_end = static_cast<deckard::u64>(section.VirtualAddress) + section_size;
+					const auto section_end    = static_cast<deckard::u64>(section.VirtualAddress) + section_size;
 					const auto relocation_end = static_cast<deckard::u64>(relocation.rva) + relocation.size;
-					const auto begin = std::max<deckard::u64>(section.VirtualAddress, relocation.rva);
-					const auto end   = std::min(section_end, relocation_end);
+					const auto begin          = std::max<deckard::u64>(section.VirtualAddress, relocation.rva);
+					const auto end            = std::min(section_end, relocation_end);
 					if (begin < end)
-						std::fill_n(
-						  section_data.begin() + static_cast<size_t>(begin - section.VirtualAddress),
-						  static_cast<size_t>(end - begin), 0);
+						std::fill_n(section_data.begin() + static_cast<size_t>(begin - section.VirtualAddress),
+									static_cast<size_t>(end - begin),
+									0);
 				}
 
 				const std::array<deckard::u32, 2> section_info{section.VirtualAddress, section_size};
@@ -594,14 +592,15 @@ namespace deckard::platform
 
 			return hasher.finalize();
 		}
-	}
+	} // namespace
 
 	export std::expected<deckard::sha256::digest, std::string> create_checksum_for_executable(fs::path path)
 	{
 		std::error_code ec;
-		const auto size = fs::file_size(path, ec);
+		const auto      size = fs::file_size(path, ec);
 		if (ec)
-			return std::unexpected(std::format("create_checksum_for_executable: could not determine file size: {}", ec.message()));
+			return std::unexpected(
+			  std::format("create_checksum_for_executable: could not determine file size: {}", ec.message()));
 
 		if (size > std::numeric_limits<size_t>::max() or size > std::numeric_limits<std::streamsize>::max())
 			return std::unexpected("create_checksum_for_executable: file is too large");
@@ -609,8 +608,9 @@ namespace deckard::platform
 			return std::unexpected("create_checksum_for_executable: file is empty");
 
 		std::vector<deckard::u8> contents(static_cast<size_t>(size));
-		std::ifstream input(path, std::ios::binary);
-		if (not input or not input.read(reinterpret_cast<char*>(contents.data()), static_cast<std::streamsize>(contents.size())))
+		std::ifstream            input(path, std::ios::binary);
+		if (not input
+			or not input.read(reinterpret_cast<char*>(contents.data()), static_cast<std::streamsize>(contents.size())))
 			return std::unexpected("create_checksum_for_executable: could not read executable file");
 
 		auto result = hash_executable_sections(contents, false);
@@ -633,23 +633,19 @@ namespace deckard::platform
 		if (nt_header->Signature != IMAGE_NT_SIGNATURE or nt_header->OptionalHeader.SizeOfImage == 0)
 			return std::unexpected("self_integrity_check: invalid PE header");
 
-		return hash_executable_sections(
-		  std::span<const deckard::u8>{module, nt_header->OptionalHeader.SizeOfImage}, true);
+		return hash_executable_sections(std::span<const deckard::u8>{module, nt_header->OptionalHeader.SizeOfImage}, true);
 	}
 
 	export std::expected<fs::path, std::string> get_executable_path()
 	{
 		std::array<wchar_t, MAX_PATH> path{};
-		const auto size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+		const auto                    size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
 		if (size == 0 or size >= path.size())
 			return std::unexpected("failed to get executable path");
 		return fs::path(path.data());
 	}
 
-	export void enable_safe_dll_search()
-	{
-		SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);	
-	}
+	export void enable_safe_dll_search() { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32); }
 
 	export void redirect_console(bool show)
 	{
