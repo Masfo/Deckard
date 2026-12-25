@@ -9,26 +9,13 @@ import deckard.debug;
 import deckard.image;
 import deckard.random;
 import deckard.vulkan;
-import deckard.d3d11;
 import deckard.geometry;
 import deckard.math;
 import deckard.vec;
 
 export namespace deckard::app
 {
-	enum class graphics_api : u8
-	{
-		vulkan,
-		d3d11
-	};
-
-#ifdef DECKARD_GRAPHICS_D3D11
-	inline constexpr graphics_api active_api{graphics_api::d3d11};
-	using gfx_context = d3d11::context;
-#else
-	inline constexpr graphics_api active_api{graphics_api::vulkan};
 	using gfx_context = vulkan::context;
-#endif
 
 	export class render;
 
@@ -77,8 +64,7 @@ export namespace deckard::app
 			mat4 projection = camera.projection_matrix(aspect);
 
 			// Vulkan clip space has y pointing down; flip the projection instead of every vertex.
-			if constexpr (active_api == graphics_api::vulkan)
-				projection[1] = projection[1] * -1.0f;
+			projection[1] = projection[1] * -1.0f;
 
 			return projection * camera.view_matrix();
 		}

@@ -11,7 +11,6 @@ import deckard.config;
 import deckard.types;
 import deckard.timers;
 import deckard.vulkan;
-import deckard.d3d11;
 import deckard.image;
 
 // vulkan window api design:
@@ -35,11 +34,7 @@ namespace deckard::app
 	using namespace deckard::literals;
 	using namespace std::chrono_literals;
 
-	template<graphics_api Api>
-	struct backend;
-
-	template<>
-	struct backend<graphics_api::vulkan>
+	struct backend
 	{
 		vulkan::context context;
 
@@ -73,53 +68,12 @@ namespace deckard::app
 		}
 	};
 
-	template<>
-	struct backend<graphics_api::d3d11>
-	{
-		d3d11::context context;
-
-		template<typename Render>
-		[[nodiscard]] std::expected<void, std::string> initialize(HWND hwnd, extent<u16> size, bool vsync, Render& render)
-		{
-			context.set_vsync(vsync);
-
-			if (auto result = context.initialize(hwnd); not result)
-				return std::unexpected(result.error());
-
-			render.initialize(context, size);
-			return {};
-		}
-
-		void deinitialize() { context.deinitialize(); }
-
-		[[nodiscard]] bool needs_resize() const noexcept { return false; }
-
-		[[nodiscard]] bool resize()
-		{
-			if (auto result = context.resize(); not result)
-			{
-				log::println("D3D11: {}", result.error());
-				return false;
-			}
-			return true;
-		}
-
-		[[nodiscard]] bool draw(app::render& render, f32 delta) { return render.do_render(delta); }
-
-		[[nodiscard]] std::expected<vulkan::texture_id, std::string> load_texture(const std::filesystem::path& path)
-		{
-			return context.load_texture(path);
-		}
-	};
-
-	using active_backend = backend<active_api>;
-
 	inline namespace detail
 	{
 		app::window window;
 		app::inputs inputs;
 		app::render m_render;
-		active_backend gfx;
+		backend gfx;
 
 		u64 frames{0};
 

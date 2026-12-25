@@ -1107,7 +1107,7 @@ i32 deckard_main([[maybe_unused]] utf8::view commandline)
 	  .vsync         = true,
 	  .allow_win_key = true,
 	  .monitor       = 0,
-	  .title         = app::active_api == app::graphics_api::d3d11 ? "Deckard - D3D11 - Window  1" : "Deckard - Vulkan - Window  1",
+	  .title         = "Deckard - Vulkan - Window  1",
 	};
 	if (auto result = options.load_and_save(); not result)
 	{
