@@ -368,14 +368,14 @@ set(DECKARD_MODULES
   set(DECKARD_MODULES_IMPL
 
 	
-	app/vulkan/impl/command_buffer.cxx
-	app/vulkan/impl/debug.cxx
-	app/vulkan/impl/device.cxx
-	app/vulkan/impl/instance.cxx
-	app/vulkan/impl/pipeline.cxx
-	app/vulkan/impl/surface.cxx
-	app/vulkan/impl/synchronization.cxx
-	app/vulkan/impl/swapchain.cxx
+	app/vulkan/impl/command_buffer.cppm
+	app/vulkan/impl/debug.cppm
+	app/vulkan/impl/device.cppm
+	app/vulkan/impl/instance.cppm
+	app/vulkan/impl/pipeline.cppm
+	app/vulkan/impl/surface.cppm
+	app/vulkan/impl/synchronization.cppm
+	app/vulkan/impl/swapchain.cppm
 
 	debug/log-impl.cppm
 

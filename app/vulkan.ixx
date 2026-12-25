@@ -1258,7 +1258,7 @@ namespace deckard::vulkan
 
 		// ############################################################
 		// Instance ###################################################
-		// impl/instance.cxx
+		// impl/instance.cppm
 
 		[[nodiscard]] VkInstance         instance() const noexcept;
 		std::expected<void, std::string> initialize_instance(u32 minimum_apiversion);
@@ -1266,7 +1266,7 @@ namespace deckard::vulkan
 
 		// ############################################################
 		// Debug ######################################################
-		// impl/debug.cxx
+		// impl/debug.cppm
 
 		void set_debug_name([[maybe_unused]] VkDevice dev, u64 handle, VkObjectType type, std::string_view name) noexcept;
 
@@ -1283,7 +1283,7 @@ namespace deckard::vulkan
 
 		// ############################################################
 		// Surface ####################################################
-		// impl/surface.cxx
+		// impl/surface.cppm
 
 		[[nodiscard]] VkSurfaceFormatKHR select_surface_format() const;
 		std::expected<void, std::string> initialize_surface(HWND hwnd);
@@ -1301,7 +1301,7 @@ namespace deckard::vulkan
 
 		// ############################################################
 		// Device #####################################################
-		// impl/device.cxx
+		// impl/device.cppm
 
 		// Prefers discrete, then integrated, then the first device. Devices missing the required features or
 		// API version are skipped while looking for discrete/integrated.
@@ -1315,7 +1315,7 @@ namespace deckard::vulkan
 
 		// ############################################################
 		// Swapchain ##################################################
-		// impl/swapchain.cxx
+		// impl/swapchain.cppm
 
 		std::expected<void, std::string> initialize_swapchain();
 
@@ -1388,7 +1388,7 @@ namespace deckard::vulkan
 
 		// ############################################################
 		// Command buffers ############################################
-		// impl/command_buffers.cxx
+		// impl/command_buffer.cppm
 
 		std::expected<void, std::string> allocate_command_buffers(std::span<VkCommandBuffer> out) const;
 		std::expected<void, std::string> initialize_command_buffers();
@@ -1684,7 +1684,7 @@ namespace deckard::vulkan
 
 		// ############################################################
 		// Semaphores #################################################
-		// impl/synchronization.cxx
+		// impl/synchronization.cppm
 
 		VkSemaphore create_semaphore(VkSemaphoreType type = VK_SEMAPHORE_TYPE_BINARY) const;
 		void        assert_timeline(VkSemaphore semaphore) const;
@@ -1695,7 +1695,7 @@ namespace deckard::vulkan
 
 		// ############################################################
 		// Synchronization ############################################
-		// impl/synchronization.cxx
+		// impl/synchronization.cppm
 
 		std::expected<void, std::string> initialize_synchronization();
 		void                             destroy_synchronization();
@@ -1705,7 +1705,7 @@ namespace deckard::vulkan
 
 		// ############################################################
 		// Pipelines ##################################################
-		// impl/pipeline.cxx
+		// impl/pipeline.cppm
 
 		std::expected<pipeline_state, std::string> create_pipeline(
 		  VkShaderModule vertex, VkShaderModule fragment, std::span<const VkVertexInputBindingDescription> bindings = {},
