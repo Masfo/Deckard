@@ -17,7 +17,14 @@ namespace deckard::vulkan
 		u32       texture_id; // Index into the context's stable texture table
 	};
 
-	export inline constexpr u32 max_batch_vertices = 3u * 32768u; // multiple of 3, ~1.1 MiB per frame slot
+	export struct debug_line_vertex
+	{
+		vec::vec3 position;
+		u32       rgba;
+	};
+	static_assert(std::is_standard_layout_v<debug_line_vertex>);
+
+	export inline constexpr u32 max_batch_vertices = 3u * 32768u; // multiple of 3, ~2.25 MiB per frame slot
 
 	export struct texture_id
 	{

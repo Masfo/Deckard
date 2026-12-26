@@ -220,6 +220,56 @@ namespace deckard::vulkan
 		return {};
 	}
 
+	template<std::size_t N>
+	class shader_set
+	{
+	public:
+		explicit shader_set(VkDevice device) noexcept
+			: m_device{device}
+		{
+		}
+
+		shader_set(const shader_set&)            = delete;
+		shader_set& operator=(const shader_set&) = delete;
+
+		~shader_set()
+		{
+			for (std::size_t i = 0; i < N; ++i)
+				if (m_loaded[i])
+					m_shaders[i].deinitialize(m_device);
+		}
+
+		[[nodiscard]] std::expected<void, std::string> load(std::size_t index, const fs::path& file)
+		{
+			auto spirv = compile_spirv13(file);
+			if (spirv.empty())
+				return std::unexpected(std::format("Failed to compile shader: {}", file.string()));
+
+			if (auto result = m_shaders[index].load_from_memory(m_device, spirv); not result)
+				return std::unexpected(result.error());
+
+			m_loaded[index] = true;
+			return {};
+		}
+
+		[[nodiscard]] std::expected<void, std::string> load_all(
+		  const fs::path& directory, const std::array<std::string_view, N>& names)
+		{
+			for (std::size_t i = 0; i < N; ++i)
+				if (auto result = load(i, directory / names[i]); not result)
+					return result;
+
+			return {};
+		}
+
+		[[nodiscard]] shader& operator[](std::size_t index) noexcept { return m_shaders[index]; }
+
+	private:
+		VkDevice              m_device{nullptr};
+		std::array<shader, N> m_shaders{};
+		std::array<bool, N>   m_loaded{};
+	};
+
 	export std::optional<std::vector<u8>> read_spirv_shader_from_cache(fs::path) { return {}; }
 
 

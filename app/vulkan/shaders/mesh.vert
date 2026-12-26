@@ -10,12 +10,17 @@ layout(set = 1, binding = 0, std140) uniform Scene
     vec4 light_color_radius;
 } scene;
 
-layout(push_constant) uniform Push
+struct MeshInstance
 {
-    mat4 model;  // world transform, column-major
-    mat3 normal; // inverse-transpose of the model matrix
-    vec4 color;  // straight RGBA
-} pc;
+    mat4 model;
+    mat3 normal;
+    vec4 color;
+};
+
+layout(set = 1, binding = 1, std430) readonly buffer MeshInstances
+{
+    MeshInstance instances[];
+} mesh_instances;
 
 layout(location = 0) out vec3 v_normal;
 layout(location = 1) out vec2 v_uv;
@@ -24,10 +29,11 @@ layout(location = 3) out vec3 v_world_position;
 
 void main()
 {
-    vec4 world_position = pc.model * vec4(in_position, 1.0);
+    MeshInstance instance = mesh_instances.instances[gl_InstanceIndex];
+    vec4 world_position = instance.model * vec4(in_position, 1.0);
     gl_Position         = scene.view_projection * world_position;
     v_world_position    = world_position.xyz;
-    v_normal            = pc.normal * in_normal;
+    v_normal            = instance.normal * in_normal;
     v_uv                = in_uv;
-    v_color             = pc.color;
+    v_color             = instance.color;
 }
