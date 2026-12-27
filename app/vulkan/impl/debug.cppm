@@ -3,6 +3,7 @@ module;
 #include <vulkan/vulkan.h>
 
 module deckard.vulkan;
+import :core;
 
 
 import std;
@@ -31,13 +32,13 @@ namespace deckard::vulkan
 #endif
 	}
 
-	VKAPI_ATTR VkBool32 VKAPI_CALL context::static_debug_callback(
+	VKAPI_ATTR VkBool32 VKAPI_CALL core::static_debug_callback(
 	  [[maybe_unused]] VkDebugUtilsMessageSeverityFlagBitsEXT      message_severity,
 	  [[maybe_unused]] VkDebugUtilsMessageTypeFlagsEXT             message_type,
 	  [[maybe_unused]] const VkDebugUtilsMessengerCallbackDataEXT* callback_data, [[maybe_unused]] void* userdata)
 	{
 #ifdef _DEBUG
-		auto* self = static_cast<context*>(userdata);
+		auto* self = static_cast<core*>(userdata);
 
 		const std::string_view severity = [&]() -> std::string_view
 		{
@@ -69,7 +70,7 @@ namespace deckard::vulkan
 		return VK_FALSE;
 	}
 
-	std::expected<void, std::string> context::initialize_debug_functions()
+	std::expected<void, std::string> core::initialize_debug_functions()
 	{
 #ifdef _DEBUG
 		assert::check(m_instance != VK_NULL_HANDLE, "Vulkan instance must be created before initializing debug functions");
@@ -86,7 +87,7 @@ namespace deckard::vulkan
 		return {};
 	}
 
-	std::expected<void, std::string> context::initialize_debug()
+	std::expected<void, std::string> core::initialize_debug()
 	{
 #ifdef _DEBUG
 		if (auto result = initialize_debug_functions(); not result)
@@ -103,7 +104,7 @@ namespace deckard::vulkan
 		  .messageSeverity = severity,
 		  .messageType     = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT
 							 | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
-		  .pfnUserCallback = &context::static_debug_callback,
+		  .pfnUserCallback = &core::static_debug_callback,
 		  .pUserData       = this,
 		};
 
@@ -116,7 +117,7 @@ namespace deckard::vulkan
 		return {};
 	}
 
-	void context::deinitialize_debug()
+	void core::deinitialize_debug()
 	{
 #ifdef _DEBUG
 		if (m_instance == VK_NULL_HANDLE)

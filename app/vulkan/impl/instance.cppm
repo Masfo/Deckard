@@ -6,6 +6,8 @@ module;
 #include <vulkan/vulkan_win32.h>
 
 module deckard.vulkan;
+import :core;
+import :utility;
 
 import std;
 import deckard.debug;
@@ -15,9 +17,9 @@ import deckard.as;
 
 namespace deckard::vulkan
 {
-	[[nodiscard]] VkInstance context::instance() const noexcept { return m_instance; }
+	[[nodiscard]] VkInstance core::instance() const noexcept { return m_instance; }
 
-	std::expected<void, std::string> context::initialize_instance(u32 minimum_apiversion)
+	std::expected<void, std::string> core::initialize_instance(u32 minimum_apiversion)
 	{
 		auto extensions = enumerate<VkExtensionProperties>(
 		  [](u32* count, VkExtensionProperties* items)
@@ -53,24 +55,28 @@ namespace deckard::vulkan
 		  VK_EXT_DEBUG_REPORT_EXTENSION_NAME,
 		  VK_EXT_DEBUG_UTILS_EXTENSION_NAME};
 
-		std::vector<const char*> required_layers;
+		std::vector<const char*> enabled_layers;
 #ifdef _DEBUG
-		required_layers = {"VK_LAYER_KHRONOS_validation", "VK_LAYER_LUNARG_crash_diagnostic"};
+		constexpr const char* validation_layer = "VK_LAYER_KHRONOS_validation";
+		constexpr const char* crash_diagnostic_layer = "VK_LAYER_LUNARG_crash_diagnostic";
+		enabled_layers.push_back(validation_layer);
+		if (has_name(m_available_layers, crash_diagnostic_layer, layer_name))
+			enabled_layers.push_back(crash_diagnostic_layer);
 #endif
 
 		for (const char* extension : required_extensions)
 			if (not has_name(m_available_extensions, extension, extension_name))
 				return std::unexpected(std::format("Required extension not found: {}", extension));
 
-		for (const char* layer : required_layers)
+		for (const char* layer : enabled_layers)
 			if (not has_name(m_available_layers, layer, layer_name))
 				return std::unexpected(std::format("Required layer not found: {}", layer));
 
 		const VkInstanceCreateInfo instance_info{
 		  .sType                   = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
 		  .pApplicationInfo        = &app_info,
-		  .enabledLayerCount       = as<u32>(required_layers.size()),
-		  .ppEnabledLayerNames     = required_layers.data(),
+		  .enabledLayerCount       = as<u32>(enabled_layers.size()),
+		  .ppEnabledLayerNames     = enabled_layers.data(),
 		  .enabledExtensionCount   = as<u32>(required_extensions.size()),
 		  .ppEnabledExtensionNames = required_extensions.data(),
 		};
@@ -85,7 +91,7 @@ namespace deckard::vulkan
 		}
 	}
 
-	void context::deinitialize_instance()
+	void core::deinitialize_instance()
 	{
 		if (m_instance)
 		{

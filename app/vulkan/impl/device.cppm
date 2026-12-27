@@ -7,6 +7,8 @@ module;
 #include <vulkan/vulkan_win32.h>
 
 module deckard.vulkan;
+import :core;
+import :utility;
 import deckard.log;
 
 import std;
@@ -32,7 +34,7 @@ namespace deckard::vulkan
 
 	// Prefers discrete, then integrated, then the first device. Devices missing the required features or
 	// API version are skipped while looking for discrete/integrated.
-	std::expected<void, std::string> context::select_physical_device()
+	std::expected<void, std::string> core::select_physical_device()
 	{
 		auto devices = enumerate<VkPhysicalDevice>(
 		  [this](u32* count, VkPhysicalDevice* items) { return vkEnumeratePhysicalDevices(m_instance, count, items); });
@@ -97,7 +99,7 @@ namespace deckard::vulkan
 		return {};
 	}
 
-	void context::log_device_info() const
+	void core::log_device_info() const
 	{
 		VkPhysicalDeviceVulkan12Properties vulkan12{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
 		VkPhysicalDeviceVulkan13Properties vulkan13{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES};
@@ -121,7 +123,7 @@ namespace deckard::vulkan
 					 VK_VERSION_PATCH(properties2.properties.driverVersion));
 	}
 
-	std::expected<void, std::string> context::create_device()
+	std::expected<void, std::string> core::create_device()
 	{
 		auto extensions = enumerate<VkExtensionProperties>(
 		  [this](u32* count, VkExtensionProperties* items)
@@ -220,9 +222,9 @@ namespace deckard::vulkan
 		return {};
 	}
 
-	[[nodiscard]] VkDevice context::device() const noexcept { return m_device; }
+	[[nodiscard]] VkDevice core::device() const noexcept { return m_device; }
 
-	std::expected<void, std::string> context::initialize_device()
+	std::expected<void, std::string> core::initialize_device()
 	{
 		assert::check(m_instance != VK_NULL_HANDLE, "Vulkan instance must be created before initializing device");
 
@@ -231,7 +233,7 @@ namespace deckard::vulkan
 		  .and_then([this] { return update_surface_capabilities(); });
 	}
 
-	void context::deinitialize_device()
+	void core::deinitialize_device()
 	{
 		if (m_device != VK_NULL_HANDLE)
 		{

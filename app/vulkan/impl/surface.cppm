@@ -6,6 +6,7 @@ module;
 
 
 module deckard.vulkan;
+import :core;
 
 import std;
 import deckard.debug;
@@ -16,7 +17,7 @@ import deckard.assert;
 namespace deckard::vulkan
 {
 
-	std::expected<void, std::string> context::initialize_surface(HWND hwnd)
+	std::expected<void, std::string> core::initialize_surface(HWND hwnd)
 	{
 		const VkWin32SurfaceCreateInfoKHR create_info{
 		  .sType     = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR,
@@ -30,7 +31,7 @@ namespace deckard::vulkan
 		return {};
 	}
 
-	[[nodiscard]] std::expected<VkSurfaceCapabilitiesKHR, VkResult> context::query_surface_capabilities() const noexcept
+	[[nodiscard]] std::expected<VkSurfaceCapabilitiesKHR, VkResult> core::query_surface_capabilities() const noexcept
 	{
 		VkSurfaceCapabilitiesKHR capabilities{};
 		if (VkResult result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physical_device, m_surface, &capabilities);
@@ -54,7 +55,7 @@ namespace deckard::vulkan
 	}
 
 
-	[[nodiscard]] VkSurfaceFormatKHR context::select_surface_format() const
+	[[nodiscard]] VkSurfaceFormatKHR core::select_surface_format() const
 	{
 		constexpr VkSurfaceFormatKHR default_format{VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
 		assert::check(m_surface != VK_NULL_HANDLE, "Vulkan surface must be created before selecting surface format");
@@ -81,7 +82,7 @@ namespace deckard::vulkan
 		return formats->front();
 	}
 
-	std::expected<void, std::string> context::update_surface_capabilities()
+	std::expected<void, std::string> core::update_surface_capabilities()
 	{
 		if (m_surface == VK_NULL_HANDLE)
 			return std::unexpected("Vulkan surface must be created before updating surface capabilities");
@@ -98,7 +99,7 @@ namespace deckard::vulkan
 		return {};
 	}
 
-	void context::deinitialize_surface()
+	void core::deinitialize_surface()
 	{
 		if (m_surface != VK_NULL_HANDLE)
 		{
@@ -107,7 +108,7 @@ namespace deckard::vulkan
 		}
 	}
 
-	[[nodiscard]] bool context::can_present_win32(u32 queue_family_index) const
+	[[nodiscard]] bool core::can_present_win32(u32 queue_family_index) const
 	{
 		VkBool32 present_support = VK_FALSE;
 		if (vkGetPhysicalDeviceSurfaceSupportKHR(m_physical_device, queue_family_index, m_surface, &present_support)
@@ -117,7 +118,7 @@ namespace deckard::vulkan
 		return present_support == VK_TRUE;
 	}
 
-	std::expected<u32, std::string> context::select_queue_family_index()
+	std::expected<u32, std::string> core::select_queue_family_index()
 	{
 		auto families = enumerate<VkQueueFamilyProperties>(
 		  [this](u32* count, VkQueueFamilyProperties* items)
