@@ -84,6 +84,12 @@ namespace deckard::spatial
 				query_node(*m_root, bounds, callback);
 		}
 
+		template<typename F>
+		void query(const geometry::frustum& bounds, F&& callback) const
+		{
+			query_node(*m_root, bounds, callback);
+		}
+
 		void clear() noexcept
 		{
 			m_root->entries.clear();
@@ -225,6 +231,21 @@ namespace deckard::spatial
 			for (const auto& child : current.children)
 				if (child)
 					query_node(*child, bounds, callback);
+		}
+
+		template<typename F>
+		static void query_node(const node& current, const geometry::frustum& frustum, F& callback)
+		{
+			if (not geometry::intersects(frustum, current.loose))
+				return;
+
+			for (const auto& item : current.entries)
+				if (geometry::intersects(frustum, item->bounds))
+					std::invoke(callback, item->id, std::as_const(item->value));
+
+			for (const auto& child : current.children)
+				if (child)
+					query_node(*child, frustum, callback);
 		}
 
 		std::unique_ptr<node> m_root;
