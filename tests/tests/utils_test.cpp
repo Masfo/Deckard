@@ -7,6 +7,7 @@ import deckard.utf8;
 import deckard.bytepool;
 import deckard.stringpool;
 import deckard.helpers;
+import deckard.sparse_set;
 
 using namespace deckard;
 using namespace std::string_view_literals;
@@ -385,5 +386,60 @@ TEST_CASE("stringpool", "[stringpool]")
 		CHECK(pool.contains(str));
 		CHECK(pool.contains("привет мир"sv));
 		CHECK_FALSE(pool.contains("hello world"sv));
+	}
+}
+
+TEST_CASE("sparse_set", "[sparse_set]")
+{
+	SECTION("basic usage")
+	{
+		sparseset<int> set;
+		CHECK(set.empty());
+		CHECK(set.size() == 0);
+		set.insert(10);
+		set.insert(20);
+		set.insert(30);
+		CHECK_FALSE(set.empty());
+		CHECK(set.size() == 3);
+		CHECK(set.contains(10));
+		CHECK(set.contains(20));
+		CHECK(set.contains(30));
+		CHECK_FALSE(set.contains(40));
+		set.erase(20);
+		CHECK_FALSE(set.contains(20));
+		CHECK(set.size() == 2);
+		set.clear();
+		CHECK(set.empty());
+		CHECK(set.size() == 0);
+	}
+
+	SECTION("component access and duplicate insertion")
+	{
+		sparseset<int> set;
+
+		auto [inserted, was_inserted] = set.try_emplace(10, 42);
+		REQUIRE(was_inserted);
+		CHECK(inserted == 42);
+		CHECK(*set.get(10) == 42);
+		CHECK(set.get(20) == nullptr);
+
+		auto [existing, inserted_duplicate] = set.try_emplace(10, 84);
+		CHECK_FALSE(inserted_duplicate);
+		CHECK(existing == 42);
+		CHECK(set.size() == 1);
+	}
+
+	SECTION("erase repairs moved entries")
+	{
+		sparseset<int> set;
+		REQUIRE(set.try_emplace(10, 100).second);
+		REQUIRE(set.try_emplace(20, 200).second);
+		REQUIRE(set.try_emplace(30, 300).second);
+
+		CHECK(set.erase(20));
+		CHECK_FALSE(set.contains(20));
+		CHECK(*set.get(30) == 300);
+		CHECK_FALSE(set.erase(40));
+		CHECK(set.size() == 2);
 	}
 }
