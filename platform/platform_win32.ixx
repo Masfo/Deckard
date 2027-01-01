@@ -349,38 +349,43 @@ namespace deckard::platform
 		return str;
 	}
 
-#ifdef _DEBUG
-	void set_thread_name_legacy(const char* name)
+#pragma pack(push, 8)
+	struct thread_name_info
 	{
-		using THREADNAME_INFO = struct tagTHREADNAME_INFO
-		{
-			DWORD       dwType{0x1000};
-			const char* szName{nullptr};
-			DWORD       dwThreadID{0xFFFF'FFFF};
-			DWORD       dwFlags{0};
-		};
+		DWORD  type{0x1000};
+		LPCSTR name{};
+		DWORD  thread_id{static_cast<DWORD>(-1)}; // calling thread
+		DWORD  flags{};
+	};
+#pragma pack(pop)
 
-		THREADNAME_INFO info{};
-		info.szName = name;
+	void set_thread_name_legacy(const char* name) noexcept
+	{
+		if (not IsDebuggerPresent())
+			return;
 
-		constexpr DWORD MS_VC_EXCEPTION = 0x406D'1388;
+		constexpr DWORD        ms_vc_exception{0x406D'1388};
+		const thread_name_info info{.name = name};
+
 		__try
 		{
-			RaiseException(MS_VC_EXCEPTION, 0, sizeof(info) / sizeof(DWORD), reinterpret_cast<ULONG_PTR*>(&info));
+			RaiseException(ms_vc_exception, 0, sizeof(info) / sizeof(ULONG_PTR), reinterpret_cast<const ULONG_PTR*>(&info));
 		}
-		__except (EXCEPTION_CONTINUE_EXECUTION)
+		__except (EXCEPTION_EXECUTE_HANDLER)
 		{
 		}
 	}
-#endif
 
 	export void set_thread_name([[maybe_unused]] std::string_view name)
 	{
 #ifdef _DEBUG
 		if (IsWindows10OrGreater())
 		{
-			const auto wide_name = string_to_wide(name);
-			SetThreadDescription(GetCurrentThread(), wide_name.c_str());
+			std::array<wchar_t, 256> wide{};
+			if (MultiByteToWideChar(
+				  CP_UTF8, 0, name.data(), static_cast<int>(name.size()), wide.data(), static_cast<int>(wide.size()))
+				> 0)
+				SetThreadDescription(GetCurrentThread(), wide.data());
 		}
 		else
 		{
@@ -602,7 +607,8 @@ namespace deckard::platform
 			return std::unexpected(
 			  std::format("create_checksum_for_executable: could not determine file size: {}", ec.message()));
 
-		if (size > std::numeric_limits<size_t>::max() or size > std::numeric_limits<std::streamsize>::max())
+		if (std::cmp_greater(size, std::numeric_limits<size_t>::max())
+			or std::cmp_greater(size, std::numeric_limits<std::streamsize>::max()))
 			return std::unexpected("create_checksum_for_executable: file is too large");
 		if (size == 0)
 			return std::unexpected("create_checksum_for_executable: file is empty");
