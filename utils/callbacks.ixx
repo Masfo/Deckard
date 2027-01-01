@@ -1,11 +1,3 @@
-module;
-
-#include <version> 
-
-#ifdef __cpp_lib_function_ref
-#error "use std::function_ref"
-#endif
-
 export module deckard.callbacks;
 
 import deckard.types;
@@ -14,6 +6,13 @@ import std;
 namespace deckard
 {
 
+	// Fixed-capacity list of owning, non-throwing callbacks invoked in registration order.
+	// Callbacks added during invoke() run on the next pass; clear() during invoke() stops iteration.
+	//
+	// Example:
+	//   fixed_callbacks<4, int> on_hit;
+	//   (void)on_hit.add([](int damage) noexcept { /* handle hit */ });
+	//   on_hit.invoke(10);
 
 	export template<u32 N, typename... Args>
 	class fixed_callbacks
@@ -40,16 +39,23 @@ namespace deckard
 		}
 
 		template<typename F>
-		requires std::is_nothrow_invocable_r_v<void, F&, Args...>
-		[[nodiscard]] bool add(F&& f) noexcept
+		requires std::is_nothrow_invocable_r_v<void, F&, Args...> and std::constructible_from<callback_t, F>
+		[[nodiscard]] bool add(F&& f)
 		{
+			if (count >= N)
+				return false;
+
 			return add(callback_t{std::forward<F>(f)});
 		}
 
-		void invoke(Args... args) noexcept
+		void invoke(Args... args) noexcept((std::is_nothrow_copy_constructible_v<Args> and ...))
 		{
-			for (auto& callback : std::span{callbacks}.first(count))
-				callback(args...);
+			const u32 n = count;
+			for (u32 i = 0; i < n and i < count; ++i)
+			{
+				if (callbacks[i])
+					callbacks[i](args...);
+			}
 		}
 
 		[[nodiscard]] constexpr u32 size() const noexcept { return count; }
@@ -60,10 +66,12 @@ namespace deckard
 
 		void clear() noexcept
 		{
-			for (auto& callback : std::span{callbacks}.first(count))
-				callback = nullptr;
-
-			count = 0;
+			const u32 n = std::exchange(count, 0);
+			for (auto& callback : std::span{callbacks}.first(n))
+			{
+				auto dead = std::move(callback);
+				callback  = nullptr;
+			}
 		}
 	};
 

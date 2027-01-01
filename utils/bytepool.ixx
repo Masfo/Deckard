@@ -2,7 +2,6 @@ export module deckard.bytepool;
 
 import std;
 import deckard.types;
-import deckard.as;
 import deckard.assert;
 import deckard.utils.hash;
 
@@ -36,6 +35,28 @@ namespace deckard
 	public:
 		explicit bytepool(size_t initial_capacity = 256) { m_map.reserve(initial_capacity); }
 
+		bytepool(const bytepool& other)
+			: m_storage(other.m_storage)
+		{
+			m_map.reserve(m_storage.size());
+			for (size_t i = 0; i < m_storage.size(); ++i)
+				m_map.emplace(std::span(m_storage[i]), static_cast<handle>(i));
+		}
+
+		bytepool& operator=(const bytepool& other)
+		{
+			if (this != &other)
+			{
+				bytepool copy(other);
+				std::swap(m_storage, copy.m_storage);
+				std::swap(m_map, copy.m_map);
+			}
+			return *this;
+		}
+
+		bytepool(bytepool&&) noexcept            = default;
+		bytepool& operator=(bytepool&&) noexcept = default;
+
 		void reset()
 		{
 			m_storage.clear();
@@ -67,13 +88,13 @@ namespace deckard
 
 		[[nodiscard]] bool contains(byte_span data) const noexcept { return m_map.contains(data); }
 
-		void merge(bytepool& other) noexcept
+		void merge(bytepool& other)
 		{
 			combine(other);
 			other.reset();
 		}
 
-		void combine(bytepool& other) noexcept
+		void combine(bytepool& other)
 		{
 			if (&other == this)
 				return;
