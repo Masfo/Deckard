@@ -2,7 +2,6 @@ export module deckard.taskpool;
 
 import std;
 import deckard.types;
-import deckard.function_ref;
 import deckard.threadutil;
 import deckard.debug;
 
@@ -67,8 +66,16 @@ namespace deckard::taskpool
 								  return;
 							  task = std::move(tasks.front());
 							  tasks.pop_front();
+							  ++active;
 						  }
 						  task(*this);
+						  task = {};
+						  {
+							  std::scoped_lock lock{mutex};
+							  --active;
+							  if (tasks.empty() and active == 0)
+								  done_cv.notify_all();
+						  }
 					  }
 				  });
 			}
@@ -90,19 +97,15 @@ namespace deckard::taskpool
 
 		void wait_for_all()
 		{
-			while (true)
-			{
-				std::unique_lock lock{mutex};
-				if (tasks.empty())
-					return;
-				lock.unlock();
-				std::this_thread::yield();
-			}
+			std::unique_lock lock{mutex};
+			done_cv.wait(lock, [this] { return tasks.empty() and active == 0; });
 		}
 
 	private:
 		std::mutex                                           mutex;
 		std::condition_variable_any                          cv;
+		std::condition_variable                              done_cv;
+		u64                                                  active{};
 		std::deque<std::move_only_function<void(taskpool&)>> tasks;
 		std::vector<std::jthread>                            workers;
 	};

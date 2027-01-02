@@ -23,3 +23,23 @@ TEST_CASE("taskpool tasks can submit tasks", "[taskpool]")
 
 	CHECK(count == 2);
 }
+
+TEST_CASE("taskpool wait_for_all waits for in-flight and spawned tasks", "[taskpool]")
+{
+	std::atomic<int> count{};
+	deckard::taskpool::taskpool pool{1};
+
+	pool.submit([&count](deckard::taskpool::taskpool& pool)
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds{30});
+		++count;
+		pool.submit([&count]([[maybe_unused]] deckard::taskpool::taskpool&)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds{30});
+			++count;
+		});
+	});
+
+	pool.wait_for_all();
+	CHECK(count == 2);
+}
